@@ -86,7 +86,7 @@ export async function updateAdminMember(params: {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const client: any = createAdminClient() || supabase
 
-    const updateData: Record<string, any> = {
+    const updateData: Record<string, unknown> = {
       display_name: cleanName,
       role: params.role,
       level: params.level,

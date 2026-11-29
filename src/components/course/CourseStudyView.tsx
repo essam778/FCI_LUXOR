@@ -299,7 +299,7 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
     getCourseMistakes(activeCourse.id)
   )
   const [isMistakeBankOpen, setIsMistakeBankOpen] = React.useState(false)
-  const [isLoadingAnalytics, setIsLoadingAnalytics] = React.useState(true)
+  const [, setIsLoadingAnalytics] = React.useState(true)
 
   // On mount: load analytics from Supabase and seed local caches
   React.useEffect(() => {
@@ -322,7 +322,6 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
       }
       setIsLoadingAnalytics(false)
     }).catch(() => setIsLoadingAnalytics(false))
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeCourse.id])
 
   // Active Study Time Heartbeat (increments study time every 30s while tab is visible)
@@ -368,6 +367,7 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
     }, 1000)
 
     return () => clearInterval(interval)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeQuizSession?.isGraded, activeQuizSession?.questions])
 
   const handleStartQuizSession = (

@@ -11,12 +11,12 @@ export interface AdminAuthResult {
  * Insecure hardcoded passkeys and backdoors have been disabled.
  * Administrative privileges must be assigned directly by platform administrators.
  */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export async function verifyAdminPasskey(
-  _prevState: AdminAuthResult | null,
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  _formData: FormData
+  _prevState?: AdminAuthResult | null,
+  _formData?: FormData
 ): Promise<AdminAuthResult> {
+  void _prevState
+  void _formData
   return {
     error: "تم إلغاء الترقية الذاتية عبر الرمز السري لأسباب أمنية. تعيين رتبة المشرف يتم حصراً من قبل إدارة المنصة.",
   }
