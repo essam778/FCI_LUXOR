@@ -43,8 +43,17 @@ export function CoursePaywall({
   const [isSubmitting, setIsSubmitting] = React.useState(false)
   const [isCompressing, setIsCompressing] = React.useState(false)
   const [statusMsg, setStatusMsg] = React.useState<{ text: string; type: "success" | "error" } | null>(null)
-  const [hasPendingRequest, setHasPendingRequest] = React.useState(!!initialPendingRequest)
-  const [pendingReqData, setPendingReqData] = React.useState<PaymentRequestItem | null>(initialPendingRequest || null)
+  const [hasPendingRequest, setHasPendingRequest] = React.useState(
+    initialPendingRequest?.status === "pending"
+  )
+  const [pendingReqData, setPendingReqData] = React.useState<PaymentRequestItem | null>(
+    initialPendingRequest || null
+  )
+
+  React.useEffect(() => {
+    setHasPendingRequest(initialPendingRequest?.status === "pending")
+    setPendingReqData(initialPendingRequest || null)
+  }, [initialPendingRequest])
 
   const paymentNumber = "01006655209"
 

@@ -475,6 +475,16 @@ export async function toggleUserSubscriptionAction(
     }
 
     if (newStatus === "active") {
+      // Also approve any pending payment requests for this user
+      await client
+        .from("payment_requests")
+        .update({
+          status: "approved",
+          reviewed_at: new Date().toISOString(),
+        })
+        .eq("user_id", userId)
+        .eq("status", "pending")
+
       await dispatchRealNotification({
         target_type: "user",
         target_user_id: userId,
@@ -487,6 +497,7 @@ export async function toggleUserSubscriptionAction(
 
     revalidatePath("/courses")
     revalidatePath("/admin")
+    revalidatePath("/dashboard")
     return { success: true }
   } catch (err) {
     const msg = err instanceof Error ? err.message : "فشل تعديل حالة الاشتراك"
@@ -547,24 +558,97 @@ export async function manuallyActivateUserByEmailOrIdAction(
       }
     }
 
+    // If still not found, search directly in Supabase auth.users to ensure zero-failure fallback
     if (!targetProfile) {
-      return {
-        success: false,
-        error: `No user found matching "${cleanQuery}". Verify their email address.`,
+      try {
+        const adminClient = createAdminClient()
+        if (adminClient?.auth?.admin) {
+          const { data: authData } = await adminClient.auth.admin.listUsers({ perPage: 1000 })
+          const matchedUser = authData?.users?.find(
+            (u) =>
+              (u.email && u.email.toLowerCase() === cleanQuery.toLowerCase()) ||
+              u.id.toLowerCase() === cleanQuery.toLowerCase()
+          )
+
+          if (matchedUser) {
+            // Check if profile exists for this user
+            const { data: existingProf } = await client
+              .from("profiles")
+              .select("id, display_name, email")
+              .eq("id", matchedUser.id)
+              .maybeSingle()
+
+            const userEmail = matchedUser.email || cleanQuery
+            const userName =
+              existingProf?.display_name ||
+              matchedUser.user_metadata?.display_name ||
+              matchedUser.user_metadata?.full_name ||
+              matchedUser.email?.split("@")[0] ||
+              "طالب"
+
+            if (existingProf) {
+              targetProfile = {
+                ...existingProf,
+                email: existingProf.email || userEmail,
+                display_name: userName,
+              }
+              // Backfill email in profiles
+              await client
+                .from("profiles")
+                .update({ email: userEmail, display_name: userName })
+                .eq("id", matchedUser.id)
+            } else {
+              // Profile didn't exist at all, create it fresh
+              await client.from("profiles").insert({
+                id: matchedUser.id,
+                email: userEmail,
+                display_name: userName,
+                role: "student",
+                subscription_status: "active",
+                status: "active",
+              })
+              targetProfile = { id: matchedUser.id, display_name: userName, email: userEmail }
+            }
+          }
+        }
+      } catch (authSearchErr) {
+        console.warn("[manuallyActivateUserByEmailOrIdAction] Auth list search warning:", authSearchErr)
       }
     }
 
-    // Activate subscription
+    if (!targetProfile) {
+      return {
+        success: false,
+        error: `لم يتم العثور على أي مستخدم مسجل بالبريد أو المعرف: "${cleanQuery}". تأكد من صحة البريد.`,
+      }
+    }
+
+    // Activate subscription & ensure email is populated
+    const updatePayload: Record<string, string> = {
+      subscription_status: "active",
+    }
+    if (targetProfile.email) {
+      updatePayload.email = targetProfile.email
+    }
+
     const { error: updateErr } = await client
       .from("profiles")
-      .update({
-        subscription_status: "active",
-      })
+      .update(updatePayload)
       .eq("id", targetProfile.id)
 
     if (updateErr) {
       return { success: false, error: updateErr.message }
     }
+
+    // Also auto-approve any pending payment requests for this user
+    await client
+      .from("payment_requests")
+      .update({
+        status: "approved",
+        reviewed_at: new Date().toISOString(),
+      })
+      .eq("user_id", targetProfile.id)
+      .eq("status", "pending")
 
     // Send notification
     await dispatchRealNotification({

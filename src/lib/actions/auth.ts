@@ -64,6 +64,7 @@ export async function login(
       await client
         .from("profiles")
         .update({
+          email: authData.user.email,
           active_session_token: updatedTokens,
           last_active_at: new Date().toISOString(),
         })
@@ -126,8 +127,46 @@ export async function signup(
     return { error: error.message }
   }
 
-  // If user is immediately signed in (e.g. email confirmation off)
-  if (data.session && data.user) {
+  // Ensure profile has email, name, university, and level populated immediately
+  if (data.user) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const client: any = createAdminClient() || supabase
+    try {
+      await client
+        .from("profiles")
+        .upsert(
+          {
+            id: data.user.id,
+            email: parsed.data.email,
+            display_name: parsed.data.displayName,
+            university: parsed.data.university || null,
+            level: parsed.data.level ?? 1,
+            role: "student",
+          },
+          { onConflict: "id" }
+        )
+    } catch (e) {
+      console.warn("[signup] Error saving profile details:", e)
+    }
+  }
+
+  // If user is immediately signed in (e.g. email confirmation off), or attempt auto-signin
+  let activeUser = data.user
+  let hasSession = !!data.session
+
+  if (!hasSession && parsed.data.password) {
+    // Attempt automatic signIn in case email confirmation is turned off in Supabase
+    const { data: signInData } = await supabase.auth.signInWithPassword({
+      email: parsed.data.email,
+      password: parsed.data.password,
+    })
+    if (signInData?.session && signInData?.user) {
+      activeUser = signInData.user
+      hasSession = true
+    }
+  }
+
+  if (hasSession && activeUser) {
     const sessionToken = crypto.randomUUID()
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const client: any = createAdminClient() || supabase
@@ -135,10 +174,11 @@ export async function signup(
       await client
         .from("profiles")
         .update({
+          email: parsed.data.email,
           active_session_token: sessionToken,
           last_active_at: new Date().toISOString(),
         })
-        .eq("id", data.user.id)
+        .eq("id", activeUser.id)
     } catch (e) {
       console.warn("[signup] Error setting initial active_session_token:", e)
     }

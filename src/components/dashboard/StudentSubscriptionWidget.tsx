@@ -12,6 +12,7 @@ import {
   Lock,
   ShieldCheck,
   BookOpen,
+  AlertCircle,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -34,6 +35,11 @@ export function StudentSubscriptionWidget({
     initialPaymentRequest?.status === "pending"
   )
   const [pendingData, setPendingData] = React.useState<PaymentRequestItem | null>(initialPaymentRequest)
+
+  React.useEffect(() => {
+    setHasPending(initialPaymentRequest?.status === "pending")
+    setPendingData(initialPaymentRequest)
+  }, [initialPaymentRequest])
 
   const [paymentMethod, setPaymentMethod] = React.useState<"vodafone_cash" | "instapay">("vodafone_cash")
   const [senderPhone, setSenderPhone] = React.useState("")
@@ -206,8 +212,22 @@ export function StudentSubscriptionWidget({
   }
 
   // 3. UNPAID ACTIVATION FORM VIEW
+  const isRejected = initialPaymentRequest?.status === "rejected"
+
   return (
     <div className="p-4 sm:p-6 rounded-2xl bg-card border border-border shadow-xs space-y-5 text-start">
+      {isRejected && (
+        <div className="p-3.5 rounded-xl bg-destructive/10 border border-destructive/25 flex items-start gap-3 text-xs text-destructive">
+          <AlertCircle className="size-4 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <strong className="block font-bold">تعذر اعتماد طلب التفعيل السابق</strong>
+            <p className="text-muted-foreground text-[11px] leading-relaxed">
+              {initialPaymentRequest?.admin_notes || "لم يتم التأكد من صحة التحويل أو الرقم المرجعي."} يرجى مراجعة بيانات التحويل وإعادة إرسال الطلب أدناه.
+            </p>
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-border/60 pb-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">

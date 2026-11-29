@@ -22,11 +22,11 @@ export default async function DashboardPage() {
   }
 
   // Asynchronous Parallel Execution: Fetch profile and latest payment request concurrently
-  // Selective Data Fetching: Retrieve only the columns required by the dashboard
+  // Selective Data Fetching: Retrieve all columns required by the dashboard including subscription_status
   const [profileRes, paymentReqRes] = await Promise.all([
     supabase
       .from("profiles")
-      .select("id, level, display_name, university, role, avatar_url")
+      .select("id, level, display_name, university, role, avatar_url, subscription_status, status")
       .eq("id", user.id)
       .single(),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

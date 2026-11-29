@@ -69,6 +69,7 @@ export function AdminMembersTab({
   const [editLevel, setEditLevel] = React.useState("1")
   const [editUniversity, setEditUniversity] = React.useState("")
   const [editStatus, setEditStatus] = React.useState("active")
+  const [editSubscription, setEditSubscription] = React.useState("unpaid")
   const [isSaving, setIsSaving] = React.useState(false)
 
   // Fetch members from database
@@ -118,6 +119,7 @@ export function AdminMembersTab({
     setEditLevel(String(m.level || 1))
     setEditUniversity(m.university || "")
     setEditStatus(m.status || "active")
+    setEditSubscription(m.subscription_status || "unpaid")
   }
 
   // Save Member Changes
@@ -134,6 +136,7 @@ export function AdminMembersTab({
         level: parseInt(editLevel, 10) || 1,
         university: editUniversity,
         status: editStatus,
+        subscription_status: editSubscription,
       })
 
       if (res.success) {
@@ -645,16 +648,32 @@ export function AdminMembersTab({
                 />
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-foreground">حالة الحساب:</label>
-                <select
-                  value={editStatus}
-                  onChange={(e) => setEditStatus(e.target.value)}
-                  className="w-full h-9 rounded-xl border border-input bg-muted/20 px-3 text-xs font-bold text-foreground cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary"
-                >
-                  <option value="active" className="bg-card">نشط ومصرح له (Active)</option>
-                  <option value="banned" className="bg-card">محظور وموقف (Banned)</option>
-                </select>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-foreground">حالة الحساب:</label>
+                  <select
+                    value={editStatus}
+                    onChange={(e) => setEditStatus(e.target.value)}
+                    className="w-full h-9 rounded-xl border border-input bg-muted/20 px-3 text-xs font-bold text-foreground cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary"
+                  >
+                    <option value="active" className="bg-card">نشط ومصرح له (Active)</option>
+                    <option value="banned" className="bg-card">محظور وموقف (Banned)</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-foreground">تفعيل الاشتراك والمقررات:</label>
+                  <select
+                    value={editSubscription}
+                    onChange={(e) => setEditSubscription(e.target.value)}
+                    className="w-full h-9 rounded-xl border border-input bg-muted/20 px-3 text-xs font-bold text-foreground cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary"
+                  >
+                    <option value="active" className="bg-card">مفعل بالكامل (Full Access)</option>
+                    <option value="unpaid" className="bg-card">غير مفعل (Unpaid)</option>
+                    <option value="pending" className="bg-card">قيد المراجعة (Pending)</option>
+                    <option value="lifetime" className="bg-card">اشتراك دائم (Lifetime)</option>
+                  </select>
+                </div>
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
