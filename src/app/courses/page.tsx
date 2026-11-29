@@ -1,6 +1,6 @@
 import * as React from "react"
 import type { Metadata } from "next"
-import { createClient } from "@/lib/supabase/server"
+import { createClient, createAdminClient } from "@/lib/supabase/server"
 import { getCoursesList } from "@/lib/queries/courses"
 import { CoursesExplorer } from "@/components/course/CoursesExplorer"
 
@@ -30,7 +30,8 @@ export default async function CoursesPage() {
 
       if (user) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { data } = await (supabase as any)
+        const client: any = createAdminClient() || supabase
+        const { data } = await client
           .from("profiles")
           .select("level, display_name, role, subscription_status")
           .eq("id", user.id)

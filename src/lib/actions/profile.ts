@@ -1,7 +1,7 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { createClient } from "@/lib/supabase/server"
+import { createClient, createAdminClient } from "@/lib/supabase/server"
 
 export interface ProfileActionResult {
   success?: boolean
@@ -70,9 +70,18 @@ export async function updateProfile(
     }
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { error } = await (supabase.from("profiles") as any)
-      .update(profilePayload)
-      .eq("id", user.id)
+    const client: any = createAdminClient() || supabase
+
+    const { error } = await client
+      .from("profiles")
+      .upsert(
+        {
+          id: user.id,
+          email: user.email,
+          ...profilePayload,
+        },
+        { onConflict: "id" }
+      )
 
     if (error) {
       return { error: `حدث خطأ أثناء حفظ البيانات: ${error.message}` }

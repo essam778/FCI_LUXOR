@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation"
 import type { Metadata } from "next"
-import { createClient } from "@/lib/supabase/server"
+import { createClient, createAdminClient } from "@/lib/supabase/server"
 import { getCoursesList } from "@/lib/queries/courses"
 import { AdminDashboard } from "@/components/admin/AdminDashboard"
 
@@ -21,7 +21,9 @@ export default async function AdminPage() {
   }
 
   // Check role in profiles table
-  const { data } = await supabase
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const client: any = createAdminClient() || supabase
+  const { data } = await client
     .from("profiles")
     .select("role")
     .eq("id", user.id)

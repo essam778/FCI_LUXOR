@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation"
 import Link from "next/link"
-import { createClient } from "@/lib/supabase/server"
+import { createClient, createAdminClient } from "@/lib/supabase/server"
 import { LayoutDashboard, BookOpen, GraduationCap, ShieldCheck, ArrowLeft } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { EditProfileModal } from "@/components/dashboard/EditProfileModal"
@@ -40,7 +40,33 @@ export default async function DashboardPage() {
       .maybeSingle(),
   ])
 
-  const profile = profileRes.data as Profile | null
+  let profile = profileRes.data as Profile | null
+
+  // Self-healing: if auth user has no profile row yet, auto-generate one immediately
+  if (!profile && user) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const admin: any = createAdminClient() || supabase
+    const { data: newProf } = await admin
+      .from("profiles")
+      .upsert(
+        {
+          id: user.id,
+          email: user.email,
+          display_name: user.user_metadata?.display_name || user.email?.split("@")[0] || "طالب",
+          role: "student",
+          subscription_status: "unpaid",
+          status: "active",
+          level: 1,
+        },
+        { onConflict: "id" }
+      )
+      .select("id, level, display_name, university, role, avatar_url, subscription_status, status")
+      .single()
+
+    if (newProf) {
+      profile = newProf as Profile
+    }
+  }
   const currentLevel = profile?.level || 1
   const displayName = profile?.display_name || user.email?.split("@")[0] || "طالب"
   const university = profile?.university || ""
