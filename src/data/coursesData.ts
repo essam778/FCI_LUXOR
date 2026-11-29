@@ -31,6 +31,12 @@ export interface RoadmapItem {
   description?: string
 }
 
+export interface LectureLinkItem {
+  id: string
+  title: string
+  url: string
+}
+
 export interface QuizQuestion {
   id: string | number
   question: string
@@ -62,6 +68,7 @@ export interface LectureChapter {
   videos?: VideoItem[]
   pdfs?: PdfItem[]
   roadmaps?: RoadmapItem[]
+  links?: LectureLinkItem[]
   quiz?: QuizQuestion[]
   subChapters?: SubChapterItem[]
   topics: TopicItem[]

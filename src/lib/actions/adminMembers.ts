@@ -109,7 +109,7 @@ export async function updateAdminMember(params: {
 
     if (params.subscription_status === "active") {
       // Auto-approve pending payment requests
-      await client
+      const { error: paymentError } = await client
         .from("payment_requests")
         .update({
           status: "approved",
@@ -117,6 +117,13 @@ export async function updateAdminMember(params: {
         })
         .eq("user_id", params.id)
         .eq("status", "pending")
+
+      if (paymentError) {
+        return {
+          success: false,
+          error: `تم تحديث بيانات العضو، لكن تعذر اعتماد طلبات الدفع المعلقة: ${paymentError.message}`,
+        }
+      }
     }
 
     revalidatePath("/admin")
@@ -166,27 +173,16 @@ export async function deleteAdminMember(
   memberId: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const { supabase } = await assertAdminCaller()
+    await assertAdminCaller()
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const adminClient: any = createAdminClient()
-
-    if (adminClient?.auth?.admin) {
-      // 1. Permanently delete from Supabase Auth (cascades to profile and kills active sessions)
-      const { error: authErr } = await adminClient.auth.admin.deleteUser(memberId)
-      if (authErr) {
-        console.warn("[deleteAdminMember] Auth delete failed, falling back to profile delete:", authErr.message)
-      }
+    if (!adminClient?.auth?.admin) {
+      return { success: false, error: "تعذر حذف الحساب: يلزم إعداد مفتاح خدمة Supabase." }
     }
 
-    // 2. Ensure profile row is removed
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const client: any = adminClient || supabase
-    const { error } = await client
-      .from("profiles")
-      .delete()
-      .eq("id", memberId)
-
+    // Deleting the Auth user cascades to its profile and invalidates its sessions.
+    const { error } = await adminClient.auth.admin.deleteUser(memberId)
     if (error) {
       return { success: false, error: error.message }
     }

@@ -32,6 +32,7 @@ function mapDbCourseToCourse(c: any): Course {
       const videosList: { id: string; title: string; url: string; source?: string }[] = []
       const pdfsList: { id: string; title: string; url: string; size?: string }[] = []
       const roadmapsList: { id: string; title: string; imageUrl: string; description?: string }[] = []
+      const linksList: { id: string; title: string; url: string }[] = []
       let quizList: QuizQuestion[] = []
       let subChaptersList: SubChapterItem[] = []
 
@@ -112,11 +113,10 @@ function mapDbCourseToCourse(c: any): Course {
                 size: "PDF",
               })
             } else {
-              // Otherwise treat as concept map / external study link
-              roadmapsList.push({
+              linksList.push({
                 id: r.id,
-                title: r.title || "خريطة المفاهيم",
-                imageUrl: r.url,
+                title: r.title || "رابط خارجي",
+                url: r.url,
               })
             }
           }
@@ -146,6 +146,7 @@ function mapDbCourseToCourse(c: any): Course {
         videos: videosList,
         pdfs: pdfsList,
         roadmaps: roadmapsList,
+        links: linksList,
         quiz: quizList,
         subChapters: subChaptersList,
         topics: customTopics,
@@ -159,11 +160,10 @@ function mapDbCourseToCourse(c: any): Course {
  * Deduplicated per-request via React.cache().
  */
 export const getCoursesList = cache(async (): Promise<Course[]> => {
-  try {
-    const supabase = await createClient()
-    const { data: dbCourses, error } = await supabase
-      .from("courses")
-      .select(`
+  const supabase = await createClient()
+  const { data: dbCourses, error } = await supabase
+    .from("courses")
+    .select(`
         id,
         slug,
         code,
@@ -202,19 +202,18 @@ export const getCoursesList = cache(async (): Promise<Course[]> => {
           )
         )
       `)
-      .eq("status", "published")
-      .order("level", { ascending: true })
+    .eq("status", "published")
+    .order("level", { ascending: true })
 
-    if (error || !dbCourses || dbCourses.length === 0) {
-      return []
-    }
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return (dbCourses as any[]).map((c) => mapDbCourseToCourse(c))
-  } catch (e) {
-    console.error("[getCoursesList error]", e)
-    return []
+  if (error) {
+    console.error("[getCoursesList error]", error)
+    throw new Error(`تعذر تحميل المقررات من قاعدة البيانات: ${error.message}`)
   }
+
+  if (!dbCourses || dbCourses.length === 0) return []
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return (dbCourses as any[]).map((c) => mapDbCourseToCourse(c))
 })
 
 /**
@@ -222,15 +221,20 @@ export const getCoursesList = cache(async (): Promise<Course[]> => {
  * Optimized targeted query + deduplicated per-request via React.cache().
  */
 export const getCourseBySlug = cache(async (slugOrCode: string): Promise<Course | null> => {
+  let clean: string
   try {
-    const clean = decodeURIComponent(slugOrCode).trim()
-    const isUuid = UUID_REGEX.test(clean)
-    const supabase = await createClient()
+    clean = decodeURIComponent(slugOrCode).trim()
+  } catch {
+    return null
+  }
 
-    // Targeted single-course query directly by slug or code
-    let query = supabase
-      .from("courses")
-      .select(`
+  const isUuid = UUID_REGEX.test(clean)
+  const supabase = await createClient()
+
+  // Targeted single-course query directly by slug or code
+  let query = supabase
+    .from("courses")
+    .select(`
         id,
         slug,
         code,
@@ -269,33 +273,34 @@ export const getCourseBySlug = cache(async (slugOrCode: string): Promise<Course 
           )
         )
       `)
-      .limit(1)
+    .limit(1)
 
-    if (isUuid) {
-      query = query.or(`slug.ilike.${clean},code.ilike.${clean},id.eq.${clean}`)
-    } else {
-      query = query.or(`slug.ilike.${clean},code.ilike.${clean}`)
-    }
-
-    const { data: dbCourse, error } = await query.maybeSingle()
-
-    if (!error && dbCourse) {
-      return mapDbCourseToCourse(dbCourse)
-    }
-
-    // Safe fallback to full scan in case of complex non-ASCII or legacy code
-    const allCourses = await getCoursesList()
-    const normalized = clean.toLowerCase()
-    return (
-      allCourses.find(
-        (c) =>
-          c.slug.toLowerCase() === normalized ||
-          c.code.toLowerCase() === normalized ||
-          c.id.toLowerCase() === normalized
-      ) || null
-    )
-  } catch (e) {
-    console.error("[getCourseBySlug error]", e)
-    return null
+  if (isUuid) {
+    query = query.or(`slug.ilike.${clean},code.ilike.${clean},id.eq.${clean}`)
+  } else {
+    query = query.or(`slug.ilike.${clean},code.ilike.${clean}`)
   }
+
+  const { data: dbCourse, error } = await query.maybeSingle()
+
+  if (error) {
+    console.error("[getCourseBySlug error]", error)
+    throw new Error(`تعذر تحميل المقرر من قاعدة البيانات: ${error.message}`)
+  }
+
+  if (dbCourse) {
+    return mapDbCourseToCourse(dbCourse)
+  }
+
+  // Fall back to an exact normalized comparison for legacy or encoded slugs.
+  const allCourses = await getCoursesList()
+  const normalized = clean.toLowerCase()
+  return (
+    allCourses.find(
+      (c) =>
+        c.slug.toLowerCase() === normalized ||
+        c.code.toLowerCase() === normalized ||
+        c.id.toLowerCase() === normalized
+    ) || null
+  )
 })

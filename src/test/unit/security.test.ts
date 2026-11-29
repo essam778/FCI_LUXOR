@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest"
 import {
   sanitizeInput,
   sanitizeUrl,
+  sanitizeRedirectPath,
   isValidRole,
   canManageAcademicContent,
 } from "@/lib/security"
@@ -59,6 +60,18 @@ describe("Security & Input Sanitization (Unit Tests)", () => {
       expect(sanitizeUrl(null)).toBe("/courses")
       expect(sanitizeUrl("")).toBe("/courses")
       expect(sanitizeUrl("not a valid url :// test")).toBe("/courses")
+    })
+  })
+
+  describe("sanitizeRedirectPath", () => {
+    it("allows same-site paths and preserves query strings", () => {
+      expect(sanitizeRedirectPath("/courses?course=cs101")).toBe("/courses?course=cs101")
+    })
+
+    it("rejects external and protocol-relative redirect targets", () => {
+      expect(sanitizeRedirectPath("https://example.com")).toBe("/dashboard")
+      expect(sanitizeRedirectPath("//example.com")).toBe("/dashboard")
+      expect(sanitizeRedirectPath("/\\\\example.com")).toBe("/dashboard")
     })
   })
 

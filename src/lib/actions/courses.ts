@@ -67,45 +67,33 @@ export async function deleteCourseFromDatabase(courseIdOrSlug: string): Promise<
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const client: any = createAdminClient() || supabase
 
-    // Find course by id or slug
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data: targetCourse } = await (client.from("courses") as any)
-      .select("id, slug")
-      .or(`id.eq.${courseIdOrSlug},slug.eq.${courseIdOrSlug}`)
-      .single()
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(courseIdOrSlug)
+    const lookup = client.from("courses").select("id")
+    const { data: targetCourse, error: lookupError } = await (isUuid
+      ? lookup.eq("id", courseIdOrSlug)
+      : lookup.eq("slug", courseIdOrSlug)
+    ).maybeSingle()
 
-    const realId = targetCourse?.id || courseIdOrSlug
-
-    // 1. Get all chapters to delete topics & resources
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data: chapters } = await (client.from("chapters") as any)
-      .select("id")
-      .eq("course_id", realId)
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const chapterIds = (chapters || []).map((ch: any) => ch.id)
-    if (chapterIds.length > 0) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data: topics } = await (client.from("topics") as any)
-        .select("id")
-        .in("chapter_id", chapterIds)
-
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const topicIds = (topics || []).map((t: any) => t.id)
-      if (topicIds.length > 0) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        await (client.from("resources") as any).delete().in("topic_id", topicIds)
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        await (client.from("topics") as any).delete().in("id", topicIds)
-      }
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      await (client.from("chapters") as any).delete().in("id", chapterIds)
+    if (lookupError) {
+      return { success: false, error: lookupError.message }
+    }
+    if (!targetCourse) {
+      return { success: false, error: "المقرر غير موجود في قاعدة البيانات" }
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { error } = await (client.from("courses") as any).delete().eq("id", realId)
+    // Foreign keys cascade deletion to chapters, topics, resources, and related content.
+    const { data: deletedCourse, error } = await client
+      .from("courses")
+      .delete()
+      .eq("id", targetCourse.id)
+      .select("id")
+      .maybeSingle()
+
     if (error) {
       return { success: false, error: error.message }
+    }
+    if (!deletedCourse) {
+      return { success: false, error: "لم يتم حذف المقرر لأنه لم يعد موجوداً" }
     }
 
     revalidatePath("/courses")
@@ -203,9 +191,13 @@ export async function syncFullCourseToDatabase(course: Course): Promise<{ succes
 
     // 2. Load existing chapters from DB to compare
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data: existingChapters } = await (client.from("chapters") as any)
+    const { data: existingChapters, error: chaptersError } = await (client.from("chapters") as any)
       .select("id, slug")
       .eq("course_id", dbCourse.id)
+
+    if (chaptersError) {
+      return { success: false, error: `تعذر تحميل محاضرات المقرر: ${chaptersError.message}` }
+    }
 
     // Build the set of slugs/ids we WILL upsert
     // Strategy: use lec.id directly when it looks like a DB UUID (not "lec-..." or "custom-...")
@@ -226,45 +218,6 @@ export async function syncFullCourseToDatabase(course: Course): Promise<{ succes
     // Build a map from existing slug → existing chapter id (for reuse without delete)
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const existingSlugToId = new Map<string, string>((existingChapters || []).map((ec: any) => [ec.slug, ec.id]))
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const existingIdToSlug = new Map<string, string>((existingChapters || []).map((ec: any) => [ec.id, ec.slug]))
-
-    // Delete only chapters that are NOT referenced by current lectures (either by id or slug)
-    if (existingChapters && existingChapters.length > 0) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const toDelete = (existingChapters as any[])
-        .filter((ec) => {
-          // Keep if its id is explicitly referenced
-          if (currentChapterIds.has(ec.id)) return false
-          // Keep if its slug matches current slugs
-          if (currentSlugs.has(ec.slug)) return false
-          return true
-        })
-        .map((ec) => ec.id)
-
-      if (toDelete.length > 0) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { data: topicsToDelete } = await (client.from("topics") as any)
-          .select("id")
-          .in("chapter_id", toDelete)
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const topicIds = (topicsToDelete || []).map((t: any) => t.id)
-        if (topicIds.length > 0) {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          await (client.from("resources") as any).delete().in("topic_id", topicIds)
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          await (client.from("topics") as any).delete().in("id", topicIds)
-        }
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        await (client.from("chapters") as any).delete().in("id", toDelete)
-        // Cleanup maps
-        for (const id of toDelete) {
-          const slug = existingIdToSlug.get(id)
-          if (slug) existingSlugToId.delete(slug)
-          existingIdToSlug.delete(id)
-        }
-      }
-    }
 
     // 3. Upsert Lectures and ALL attached media (videos, pdfs, roadmaps, quiz)
     for (let i = 0; i < course.lectures.length; i++) {
@@ -300,8 +253,9 @@ export async function syncFullCourseToDatabase(course: Course): Promise<{ succes
         .single()
 
       if (chErr || !dbChapter) {
-        console.error("[syncFullCourse] Chapter upsert failed:", chErr?.message)
-        continue
+        const error = chErr?.message || "لم يتم إرجاع المحاضرة المحفوظة من قاعدة البيانات"
+        console.error("[syncFullCourse] Chapter upsert failed:", error)
+        return { success: false, error: `فشل حفظ المحاضرة "${lec.title}": ${error}` }
       }
 
       // Serialize quiz questions and subChapters in mindmap_md for full DB persistence
@@ -334,19 +288,30 @@ export async function syncFullCourseToDatabase(course: Course): Promise<{ succes
         .single()
 
       if (topErr || !dbTopic) {
-        console.error("[syncFullCourse] Topic upsert failed:", topErr?.message)
-        continue
+        const error = topErr?.message || "لم يتم إرجاع موضوع المحاضرة من قاعدة البيانات"
+        console.error("[syncFullCourse] Topic upsert failed:", error)
+        return { success: false, error: `فشل حفظ محتوى المحاضرة "${lec.title}": ${error}` }
       }
 
       // Backup previous resources first for rollback safety
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data: oldResources } = await (client.from("resources") as any)
+      const { data: oldResources, error: oldResourcesError } = await (client.from("resources") as any)
         .select("*")
         .eq("topic_id", dbTopic.id)
 
+      if (oldResourcesError) {
+        return { success: false, error: `تعذر تحميل ملفات المحاضرة "${lec.title}": ${oldResourcesError.message}` }
+      }
+
       // Clear previous resources to prepare for fresh insert
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      await (client.from("resources") as any).delete().eq("topic_id", dbTopic.id)
+      const { error: deleteResourcesError } = await (client.from("resources") as any)
+        .delete()
+        .eq("topic_id", dbTopic.id)
+
+      if (deleteResourcesError) {
+        return { success: false, error: `تعذر تحديث ملفات المحاضرة "${lec.title}": ${deleteResourcesError.message}` }
+      }
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const resourcesToInsert: any[] = []
@@ -411,40 +376,123 @@ export async function syncFullCourseToDatabase(course: Course): Promise<{ succes
         })
       }
 
+      if (Array.isArray(lec.links)) {
+        lec.links.forEach((link, linkIdx) => {
+          if (link.url && link.url.trim()) {
+            resourcesToInsert.push({
+              topic_id: dbTopic.id,
+              type: "link",
+              title: link.title || `رابط ${linkIdx + 1}`,
+              url: link.url.trim(),
+              source_name: "external",
+              position: 30 + linkIdx,
+            })
+          }
+        })
+      }
+
       if (resourcesToInsert.length > 0) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const { error: resErr } = await (client.from("resources") as any).insert(resourcesToInsert)
         if (resErr) {
-          console.error("[syncFullCourse] Resource insert failed:", resErr.message, JSON.stringify(resourcesToInsert.map(r => ({ type: r.type, url: r.url?.substring(0, 80) }))))
+          console.error("[syncFullCourse] Resource insert failed:", resErr.message)
           // ROLLBACK: Restore previous resources so data (like YouTube videos) is NOT lost
+          let rollbackError: string | undefined
           if (oldResources && oldResources.length > 0) {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            await (client.from("resources") as any).insert(oldResources)
+            const { error: restoreError } = await (client.from("resources") as any).insert(oldResources)
+            rollbackError = restoreError?.message
           }
-          return { success: false, error: `فشل حفظ الملفات المرفقة بالمحاضرة "${lec.title}": ${resErr.message}` }
+          const restoreMessage = rollbackError ? `، وفشل استرجاع الملفات السابقة: ${rollbackError}` : ""
+          return {
+            success: false,
+            error: `فشل حفظ الملفات المرفقة بالمحاضرة "${lec.title}": ${resErr.message}${restoreMessage}`,
+          }
         }
       }
 
       // Upsert any custom sub-topics inside the lecture
-      if (Array.isArray(lec.topics)) {
-        for (let tIdx = 0; tIdx < lec.topics.length; tIdx++) {
-          const top = lec.topics[tIdx]
-          const topSlug = top.slug || `${lecSlug}-topic-${tIdx + 1}`
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          await (client.from("topics") as any).upsert(
-            {
-              chapter_id: dbChapter.id,
-              slug: topSlug,
-              position: tIdx + 2,
-              title: top.title,
-              content_md: top.summary || "",
-              importance: top.importance || 3,
-              doctor_favorites: top.doctorNote ? [top.doctorNote] : [],
-              status: "published",
-            },
-            { onConflict: "chapter_id,slug" }
-          )
+      const customTopics = lec.topics || []
+      const customTopicSlugs = new Set<string>()
+      for (let tIdx = 0; tIdx < customTopics.length; tIdx++) {
+        const top = customTopics[tIdx]
+        const topSlug = top.slug || `${lecSlug}-topic-${tIdx + 1}`
+        customTopicSlugs.add(topSlug)
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { error: customTopicError } = await (client.from("topics") as any).upsert(
+          {
+            chapter_id: dbChapter.id,
+            slug: topSlug,
+            position: tIdx + 2,
+            title: top.title,
+            content_md: top.summary || "",
+            importance: top.importance || 3,
+            doctor_favorites: top.doctorNote ? [top.doctorNote] : [],
+            status: "published",
+          },
+          { onConflict: "chapter_id,slug" }
+        )
+
+        if (customTopicError) {
+          return {
+            success: false,
+            error: `فشل حفظ الموضوع "${top.title}" في المحاضرة "${lec.title}": ${customTopicError.message}`,
+          }
         }
+      }
+
+      // Remove custom topics deleted in the editor, but only after all replacement topics saved.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data: existingTopics, error: existingTopicsError } = await (client.from("topics") as any)
+        .select("id, slug")
+        .eq("chapter_id", dbChapter.id)
+
+      if (existingTopicsError) {
+        return {
+          success: false,
+          error: `تعذر تحميل موضوعات المحاضرة "${lec.title}": ${existingTopicsError.message}`,
+        }
+      }
+
+      const overviewSlug = `${lecSlug}-overview`
+      const staleTopicIds = (existingTopics || [])
+        .filter((topic: { id: string; slug: string }) =>
+          topic.slug !== overviewSlug && !customTopicSlugs.has(topic.slug)
+        )
+        .map((topic: { id: string }) => topic.id)
+
+      if (staleTopicIds.length > 0) {
+        // Deleting topics cascades to their dependent resources and study data.
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { error: deleteTopicsError } = await (client.from("topics") as any)
+          .delete()
+          .in("id", staleTopicIds)
+
+        if (deleteTopicsError) {
+          return {
+            success: false,
+            error: `تعذر حذف الموضوعات القديمة من المحاضرة "${lec.title}": ${deleteTopicsError.message}`,
+          }
+        }
+      }
+    }
+
+    // Reconcile deleted lectures only after every current lecture and its contents saved.
+    const staleChapterIds = (existingChapters || [])
+      .filter((chapter: { id: string; slug: string }) =>
+        !currentChapterIds.has(chapter.id) && !currentSlugs.has(chapter.slug)
+      )
+      .map((chapter: { id: string }) => chapter.id)
+
+    if (staleChapterIds.length > 0) {
+      // Deleting chapters cascades to topics and resources.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { error: deleteChaptersError } = await (client.from("chapters") as any)
+        .delete()
+        .in("id", staleChapterIds)
+
+      if (deleteChaptersError) {
+        return { success: false, error: `تعذر حذف المحاضرات المحذوفة: ${deleteChaptersError.message}` }
       }
     }
 

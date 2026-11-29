@@ -5,6 +5,7 @@ import { redirect } from "next/navigation"
 import { cookies } from "next/headers"
 import { createClient, createAdminClient } from "@/lib/supabase/server"
 import { loginSchema, signupSchema, resetPasswordSchema, updatePasswordSchema } from "@/lib/validators/auth"
+import { sanitizeRedirectPath } from "@/lib/security"
 import {
   addDeviceToken,
   removeDeviceToken,
@@ -87,9 +88,9 @@ export async function login(
     }
   }
 
-  const redirectTo = formData.get("redirectTo") as string | null
+  const redirectTo = sanitizeRedirectPath(formData.get("redirectTo"))
   revalidatePath("/", "layout")
-  redirect(redirectTo || "/dashboard")
+  redirect(redirectTo)
 }
 
 export async function signup(

@@ -3,6 +3,7 @@ import type { Metadata } from "next"
 import { createClient, createAdminClient } from "@/lib/supabase/server"
 import { getCoursesList } from "@/lib/queries/courses"
 import { CoursesExplorer } from "@/components/course/CoursesExplorer"
+import { isFreeTrialCourse, maskCourseForTeaser } from "@/lib/subscriptionUtils"
 
 export const metadata: Metadata = {
   title: "المقررات والمناهج الدراسية | منصة حاسبات",
@@ -63,6 +64,17 @@ export default async function CoursesPage() {
     subscriptionStatus = authData.profile.subscription_status || "unpaid"
   }
 
+  const hasFullAccess =
+    userRole === "admin" ||
+    userRole === "editor" ||
+    subscriptionStatus === "active" ||
+    subscriptionStatus === "lifetime"
+  const safeCourses = hasFullAccess
+    ? initialCourses
+    : initialCourses.map((course) =>
+        isFreeTrialCourse(course) ? course : maskCourseForTeaser(course)
+      )
+
   return (
     <div className="w-full max-w-6xl mx-auto px-3 sm:px-6 py-6 sm:py-12">
       <React.Suspense
@@ -78,7 +90,7 @@ export default async function CoursesPage() {
           userDisplayName={displayName}
           userRole={userRole}
           subscriptionStatus={subscriptionStatus}
-          initialCourses={initialCourses}
+          initialCourses={safeCourses}
         />
       </React.Suspense>
     </div>

@@ -53,6 +53,19 @@ export function sanitizeUrl(url: string | null | undefined, fallback: string = "
   return fallback
 }
 
+export function sanitizeRedirectPath(value: unknown, fallback: string = "/dashboard"): string {
+  if (typeof value !== "string" || !value.trim()) return fallback
+
+  try {
+    const base = "https://local.invalid"
+    const parsed = new URL(value.trim(), base)
+    if (parsed.origin !== base) return fallback
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`
+  } catch {
+    return fallback
+  }
+}
+
 /**
  * Validate user role to prevent unauthorized self-promotion or request manipulation.
  */

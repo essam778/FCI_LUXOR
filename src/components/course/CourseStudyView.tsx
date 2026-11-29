@@ -258,7 +258,7 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
 
   const toggleSection = (
     lectureId: string,
-    section: "video" | "pdf" | "notes" | "topics" | "roadmap" | "quiz" | "subchapters"
+    section: "video" | "pdf" | "notes" | "topics" | "roadmap" | "links" | "quiz" | "subchapters"
   ) => {
     setOpenSections((prev) => {
       const current = prev[lectureId] || {}
@@ -843,6 +843,7 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
               const videos = getLectureVideos(lecture)
               const pdfs = getLecturePdfs(lecture)
               const roadmaps = getLectureRoadmaps(lecture)
+              const links = lecture.links || []
               const quizQuestions = getLectureQuizQuestions(lecture)
 
               const activeVidUrl = activeVideoPerLecture[lecture.id]
@@ -1565,6 +1566,50 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                                   )
                                 })}
                               </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {links.length > 0 && (
+                        <div className="space-y-2">
+                          <div
+                            onClick={() => toggleSection(lecture.id, "links")}
+                            className="bg-[#061510] hover:bg-[#081e16] border border-emerald-500/50 rounded-xl px-3 sm:px-4 py-2.5 sm:py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none transition-colors"
+                          >
+                            <div className="flex items-center gap-2 min-w-0 flex-1">
+                              <ExternalLink className="size-4 text-emerald-400 shrink-0" />
+                              <span className="text-xs sm:text-sm font-bold text-emerald-400 truncate">
+                                روابط ومواد إضافية
+                              </span>
+                              <span className="text-[10px] sm:text-xs font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 shrink-0">
+                                {links.length}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-400 shrink-0">
+                              <span>{isSectionOpen(lecture.id, "links") ? "إخفاء" : "عرض"}</span>
+                              <ChevronDown
+                                className={`size-4 transition-transform duration-200 ${
+                                  isSectionOpen(lecture.id, "links") ? "rotate-180" : ""
+                                }`}
+                              />
+                            </div>
+                          </div>
+
+                          {isSectionOpen(lecture.id, "links") && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3 sm:p-4 rounded-xl border border-slate-800/80 bg-[#091122] animate-in fade-in-50 duration-150">
+                              {links.map((link) => (
+                                <a
+                                  key={link.id}
+                                  href={link.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-800 bg-[#0d162a] hover:border-sky-500/50 text-slate-200 transition-colors"
+                                >
+                                  <span className="text-xs font-bold truncate">{link.title}</span>
+                                  <ExternalLink className="size-3.5 text-sky-400 shrink-0" />
+                                </a>
+                              ))}
                             </div>
                           )}
                         </div>

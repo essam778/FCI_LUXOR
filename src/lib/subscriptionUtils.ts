@@ -43,6 +43,7 @@ export function maskCourseForTeaser(course: Course): Course {
       videos: [],
       pdfs: [],
       roadmaps: [],
+      links: [],
       quiz: [],
       subChapters: (lec.subChapters || []).map((sub) => ({
         id: sub.id,

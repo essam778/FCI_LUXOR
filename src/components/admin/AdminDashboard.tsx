@@ -59,12 +59,15 @@ function cleanText(input: unknown): string {
 
 interface AttachedResource {
   id: string
+  resourceId?: string
   courseId: string
   lectureId?: string
+  lectureTitle?: string
   type: "pdf" | "video" | "roadmap" | "link"
   title: string
   url: string
-  date: string
+  date?: string
+  localOnly?: boolean
 }
 
 export function AdminDashboard({
@@ -83,11 +86,15 @@ export function AdminDashboard({
 
   // Courses state: Uses live Supabase data as the absolute single source of truth
   const [coursesList, setCoursesList] = React.useState<Course[]>(initialCourses || [])
+  const syncedCoursesRef = React.useRef(new Map((initialCourses || []).map((course) => [course.id, course])))
+  const courseSyncQueueRef = React.useRef(new Map<string, Promise<void>>())
+  const courseSyncVersionRef = React.useRef(new Map<string, number>())
 
   // Update courses when initialCourses changes and clear any stale legacy localStorage
   React.useEffect(() => {
     if (initialCourses) {
       setCoursesList(initialCourses)
+      syncedCoursesRef.current = new Map(initialCourses.map((course) => [course.id, course]))
       // If there's an active workspace, refresh it from the new data
       setActiveCourseWorkspace((prev) => {
         if (!prev) return null
@@ -122,37 +129,86 @@ export function AdminDashboard({
     }
   }
 
-  // Attached resources list
-  const [resourcesList, setResourcesList] = React.useState<AttachedResource[]>(() => {
+  // Keep old browser-only entries visible until an admin reattaches them to a lecture.
+  const [legacyResources, setLegacyResources] = React.useState<AttachedResource[]>(() => {
     if (typeof window !== "undefined") {
       const stored = localStorage.getItem("fci_attached_resources")
       if (stored) {
         try {
-          return JSON.parse(stored)
+          const parsed = JSON.parse(stored)
+          return Array.isArray(parsed)
+            ? parsed.map((resource) => ({ ...resource, localOnly: true }))
+            : []
         } catch {
-          // ignore
+          return []
         }
       }
     }
-    return [
-      {
-        id: "res-1",
-        courseId: "l1-s1-cs101",
-        type: "pdf",
-        title: "Lecture 01 Slides: Algorithms & Data Flow Architecture (PDF)",
-        url: "https://example.com/slides-lec1.pdf",
-        date: "2025-10-25",
-      },
-      {
-        id: "res-2",
-        courseId: "l1-s1-cs101",
-        type: "video",
-        title: "Hands-on Lab: Asymptotic Notation & Big-O Analysis (YouTube)",
-        url: "https://youtube.com",
-        date: "2025-10-28",
-      },
-    ]
+    return []
   })
+  const resourcesList = React.useMemo<AttachedResource[]>(() => {
+    const savedResources = coursesList.flatMap((course) =>
+      course.lectures.flatMap((lecture) => {
+        const videos = lecture.videos?.length
+          ? lecture.videos
+          : lecture.videoUrl
+            ? [{ id: `${lecture.id}-video`, title: "فيديو الشرح الأساسي", url: lecture.videoUrl }]
+            : []
+        const pdfs = lecture.pdfs?.length
+          ? lecture.pdfs
+          : lecture.pdfUrl
+            ? [{ id: `${lecture.id}-pdf`, title: lecture.pdfName || "ملف PDF", url: lecture.pdfUrl }]
+            : []
+        return [
+          ...videos.map((resource) => ({
+            id: `${course.id}:${lecture.id}:video:${resource.id}`,
+            resourceId: resource.id,
+            courseId: course.id,
+            lectureId: lecture.id,
+            lectureTitle: lecture.title,
+            type: "video" as const,
+            title: resource.title,
+            url: resource.url,
+            date: "Saved in Supabase",
+          })),
+          ...pdfs.map((resource) => ({
+            id: `${course.id}:${lecture.id}:pdf:${resource.id}`,
+            resourceId: resource.id,
+            courseId: course.id,
+            lectureId: lecture.id,
+            lectureTitle: lecture.title,
+            type: "pdf" as const,
+            title: resource.title,
+            url: resource.url,
+            date: "Saved in Supabase",
+          })),
+          ...(lecture.roadmaps || []).map((resource) => ({
+            id: `${course.id}:${lecture.id}:roadmap:${resource.id}`,
+            resourceId: resource.id,
+            courseId: course.id,
+            lectureId: lecture.id,
+            lectureTitle: lecture.title,
+            type: "roadmap" as const,
+            title: resource.title,
+            url: resource.imageUrl,
+            date: "Saved in Supabase",
+          })),
+          ...(lecture.links || []).map((resource) => ({
+            id: `${course.id}:${lecture.id}:link:${resource.id}`,
+            resourceId: resource.id,
+            courseId: course.id,
+            lectureId: lecture.id,
+            lectureTitle: lecture.title,
+            type: "link" as const,
+            title: resource.title,
+            url: resource.url,
+            date: "Saved in Supabase",
+          })),
+        ]
+      })
+    )
+    return [...savedResources, ...legacyResources]
+  }, [coursesList, legacyResources])
 
   const [savedStatus, setSavedStatus] = React.useState<string | null>(null)
   const [filterYear, setFilterYear] = React.useState<number | "all">("all")
@@ -223,42 +279,69 @@ export function AdminDashboard({
 
   // Resource Upload Form State
   const [resCourseId, setResCourseId] = React.useState<string>(coursesList[0]?.id || "")
-  const [resLectureId, setResLectureId] = React.useState<string>("")
+  const [resLectureId, setResLectureId] = React.useState<string>(
+    coursesList[0]?.lectures[0]?.id || ""
+  )
   const [resType, setResType] = React.useState<"pdf" | "video" | "roadmap" | "link">("pdf")
   const [resTitle, setResTitle] = React.useState("")
   const [resUrl, setResUrl] = React.useState("")
 
   // Persist courses directly to Supabase and update state
-  const persistCourses = (updated: Course[], courseToSync?: Course) => {
+  const persistCourses = async (updated: Course[], courseToSync?: Course): Promise<boolean> => {
     setCoursesList(updated)
-    if (courseToSync) {
-      setSavedStatus(`جاري حفظ ومزامنة مادة "${courseToSync.title}" مع السحابة (Supabase)...`)
-      syncFullCourseToDatabase(courseToSync)
-        .then((res) => {
-          if (res.success) {
-            setSavedStatus(`✅ تم الحفظ والمزامنة السحابية لمادة "${courseToSync.code}" بنجاح`)
-            setTimeout(() => setSavedStatus(null), 4000)
-          } else {
-            const errMsg = `❌ خطأ في الحفظ: ${res.error}`
-            setSavedStatus(errMsg)
-            alert(errMsg)
-            setTimeout(() => setSavedStatus(null), 8000)
-          }
-        })
-        .catch((err) => {
-          const errMsg = `❌ خطأ في مزامنة السحابة: ${err instanceof Error ? err.message : "خطأ غير متوقع"}`
-          setSavedStatus(errMsg)
-          alert(errMsg)
-          setTimeout(() => setSavedStatus(null), 8000)
-        })
+    if (!courseToSync) return true
+
+    const courseId = courseToSync.id
+    const version = (courseSyncVersionRef.current.get(courseId) || 0) + 1
+    courseSyncVersionRef.current.set(courseId, version)
+    setSavedStatus(`جاري حفظ ومزامنة مادة "${courseToSync.title}" مع السحابة (Supabase)...`)
+
+    const previousSync = courseSyncQueueRef.current.get(courseId) || Promise.resolve()
+    const syncTask = previousSync.then(
+      () => syncFullCourseToDatabase(courseToSync),
+      () => syncFullCourseToDatabase(courseToSync)
+    )
+    courseSyncQueueRef.current.set(courseId, syncTask.then(() => undefined, () => undefined))
+
+    try {
+      const result = await syncTask
+      if (result.success) {
+        syncedCoursesRef.current.set(courseId, courseToSync)
+        if (courseSyncVersionRef.current.get(courseId) === version) {
+          setSavedStatus(`✅ تم الحفظ والمزامنة السحابية لمادة "${courseToSync.code}" بنجاح`)
+          setTimeout(() => setSavedStatus(null), 4000)
+        }
+        return true
+      }
+
+      throw new Error(result.error || "فشل حفظ المقرر والمحاضرات")
+    } catch (err) {
+      const errMsg = `❌ خطأ في مزامنة السحابة: ${err instanceof Error ? err.message : "خطأ غير متوقع"}`
+      if (courseSyncVersionRef.current.get(courseId) === version) {
+        const syncedCourse = syncedCoursesRef.current.get(courseId)
+        setCoursesList((current) =>
+          syncedCourse
+            ? current.map((course) => course.id === courseId ? syncedCourse : course)
+            : current.filter((course) => course.id !== courseId)
+        )
+        setActiveCourseWorkspace((current) =>
+          current?.id === courseId ? syncedCourse || null : current
+        )
+        setSavedStatus(errMsg)
+        alert(errMsg)
+        setTimeout(() => setSavedStatus(null), 8000)
+      }
+      return false
     }
   }
 
-  // Persist resources
-  const persistResources = (updated: AttachedResource[]) => {
-    setResourcesList(updated)
+  const persistLegacyResources = (updated: AttachedResource[]) => {
+    setLegacyResources(updated)
     if (typeof window !== "undefined") {
-      localStorage.setItem("fci_attached_resources", JSON.stringify(updated))
+      localStorage.setItem(
+        "fci_attached_resources",
+        JSON.stringify(updated.filter((resource) => resource.localOnly))
+      )
     }
   }
 
@@ -363,9 +446,9 @@ export function AdminDashboard({
   }
 
   // Add Lecture
-  const handleAddLecture = (e: React.FormEvent) => {
+  const handleAddLecture = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!activeCourseWorkspace || !newLectureTitle) return
+    if (!activeCourseWorkspace || !newLectureTitle.trim()) return
 
     const newLec: LectureChapter = {
       id: `lec-${Date.now()}`,
@@ -387,15 +470,15 @@ export function AdminDashboard({
       c.id === activeCourseWorkspace.id ? updatedCourse : c
     )
 
-    persistCourses(updatedList, updatedCourse)
+    const saved = await persistCourses(updatedList, updatedCourse)
+    if (!saved) return
+
     setActiveCourseWorkspace(updatedCourse)
     setNewLectureTitle("")
     setNewLectureSummary("")
     setNewLectureVideoUrl("")
     setNewLecturePdfUrl("")
     setNewLecturePdfName("")
-    setSavedStatus(`Lecture "${newLec.title}" added with media links!`)
-
     dispatchRealNotification({
       title: `New Lecture: ${activeCourseWorkspace.title}`,
       message: `Lecture ${newLec.number}: "${newLec.title}" is now available in ${activeCourseWorkspace.code}`,
@@ -602,38 +685,112 @@ export function AdminDashboard({
     setTimeout(() => setSavedStatus(null), 3000)
   }
 
-  // Add Global Resource (PDF / Video / Roadmap / Link)
-  const handleAddResource = (e: React.FormEvent) => {
+  // Attach resources to a lecture and persist them through the course sync path.
+  const handleAddResource = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!resTitle || !resUrl) return
-
     const cleanResTitle = cleanText(resTitle)
     const cleanResUrl = cleanText(resUrl)
-
-    const newRes: AttachedResource = {
-      id: `res-${Date.now()}`,
-      courseId: resCourseId,
-      lectureId: resLectureId || undefined,
-      type: resType,
-      title: cleanResTitle,
-      url: cleanResUrl,
-      date: new Date().toISOString().split("T")[0],
+    const course = coursesList.find((item) => item.id === resCourseId)
+    const lecture = course?.lectures.find((item) => item.id === resLectureId)
+    if (!cleanResTitle || !course || !lecture) {
+      setSavedStatus("Choose a course and lecture, then enter a title.")
+      return
     }
 
-    const updated = [newRes, ...resourcesList]
-    persistResources(updated)
+    let resourceUrl: URL
+    try {
+      resourceUrl = new URL(cleanResUrl)
+    } catch {
+      setSavedStatus("Enter a valid HTTP or HTTPS resource URL.")
+      return
+    }
+    if (resourceUrl.protocol !== "http:" && resourceUrl.protocol !== "https:") {
+      setSavedStatus("Only HTTP and HTTPS resource URLs are supported.")
+      return
+    }
+
+    const resourceId = `res-${Date.now()}`
+    const existingPdfs = lecture.pdfs?.length
+      ? lecture.pdfs
+      : lecture.pdfUrl
+        ? [{ id: `${lecture.id}-pdf`, title: lecture.pdfName || "ملف PDF", url: lecture.pdfUrl }]
+        : []
+    const existingVideos = lecture.videos?.length
+      ? lecture.videos
+      : lecture.videoUrl
+        ? [{ id: `${lecture.id}-video`, title: "فيديو الشرح الأساسي", url: lecture.videoUrl }]
+        : []
+    const updatedLecture: LectureChapter = resType === "pdf"
+      ? {
+          ...lecture,
+          pdfs: [...existingPdfs, { id: resourceId, title: cleanResTitle, url: cleanResUrl }],
+          pdfUrl: lecture.pdfUrl || cleanResUrl,
+          pdfName: lecture.pdfName || cleanResTitle,
+        }
+      : resType === "video"
+        ? {
+            ...lecture,
+            videos: [...existingVideos, { id: resourceId, title: cleanResTitle, url: cleanResUrl }],
+            videoUrl: lecture.videoUrl || cleanResUrl,
+          }
+        : resType === "roadmap"
+          ? {
+              ...lecture,
+              roadmaps: [...(lecture.roadmaps || []), { id: resourceId, title: cleanResTitle, imageUrl: cleanResUrl }],
+            }
+          : {
+              ...lecture,
+              links: [...(lecture.links || []), { id: resourceId, title: cleanResTitle, url: cleanResUrl }],
+            }
+    const updatedCourse = {
+      ...course,
+      lectures: course.lectures.map((item) => item.id === lecture.id ? updatedLecture : item),
+    }
+    const updatedCourses = coursesList.map((item) => item.id === course.id ? updatedCourse : item)
+    if (!(await persistCourses(updatedCourses, updatedCourse))) return
 
     setResTitle("")
     setResUrl("")
-    setResLectureId("")
-    setSavedStatus(`Resource "${cleanResTitle}" attached successfully!`)
+    setSavedStatus(`Resource "${cleanResTitle}" was saved to "${lecture.title}".`)
     setTimeout(() => setSavedStatus(null), 3500)
   }
 
-  const handleDeleteResource = (resId: string) => {
-    const updated = resourcesList.filter((r) => r.id !== resId)
-    persistResources(updated)
-    setSavedStatus("Resource removed.")
+  const handleDeleteResource = async (resId: string) => {
+    const resource = resourcesList.find((item) => item.id === resId)
+    if (!resource) return
+    if (resource.localOnly) {
+      persistLegacyResources(legacyResources.filter((item) => item.id !== resId))
+      setSavedStatus("Browser-only resource removed.")
+      return
+    }
+
+    const course = coursesList.find((item) => item.id === resource.courseId)
+    const lecture = course?.lectures.find((item) => item.id === resource.lectureId)
+    if (!course || !lecture || !resource.resourceId) {
+      setSavedStatus("Could not locate the saved lecture resource.")
+      return
+    }
+
+    const updatedLecture: LectureChapter = resource.type === "pdf"
+      ? (() => {
+          const pdfs = (lecture.pdfs || []).filter((item) => item.id !== resource.resourceId)
+          return { ...lecture, pdfs, pdfUrl: pdfs[0]?.url, pdfName: pdfs[0]?.title }
+        })()
+      : resource.type === "video"
+        ? (() => {
+            const videos = (lecture.videos || []).filter((item) => item.id !== resource.resourceId)
+            return { ...lecture, videos, videoUrl: videos[0]?.url }
+          })()
+        : resource.type === "roadmap"
+          ? { ...lecture, roadmaps: (lecture.roadmaps || []).filter((item) => item.id !== resource.resourceId) }
+          : { ...lecture, links: (lecture.links || []).filter((item) => item.id !== resource.resourceId) }
+    const updatedCourse = {
+      ...course,
+      lectures: course.lectures.map((item) => item.id === lecture.id ? updatedLecture : item),
+    }
+    const updatedCourses = coursesList.map((item) => item.id === course.id ? updatedCourse : item)
+    if (!(await persistCourses(updatedCourses, updatedCourse))) return
+    setSavedStatus("Resource removed from the lecture.")
     setTimeout(() => setSavedStatus(null), 3000)
   }
 
@@ -1617,7 +1774,7 @@ export function AdminDashboard({
                         <span>Upload Academic Material</span>
                       </h3>
                       <p className="text-xs text-muted-foreground">
-                        Attach PDFs, lecture slides, video playlists, or concept diagrams to any course.
+                        Attach PDFs, videos, concept diagrams, or links to a specific lecture.
                       </p>
                     </div>
 
@@ -1626,12 +1783,37 @@ export function AdminDashboard({
                         <label className="text-xs font-bold text-foreground">Target Course:</label>
                         <select
                           value={resCourseId}
-                          onChange={(e) => setResCourseId(e.target.value)}
+                          onChange={(e) => {
+                            const courseId = e.target.value
+                            setResCourseId(courseId)
+                            setResLectureId(coursesList.find((course) => course.id === courseId)?.lectures[0]?.id || "")
+                          }}
+                          required
+                          disabled={coursesList.length === 0}
                           className="w-full h-10 rounded-xl border border-input bg-muted/20 px-3 text-xs font-bold text-foreground cursor-pointer"
                         >
+                          <option value="" disabled className="bg-card">Select a course</option>
                           {coursesList.map((c) => (
                             <option key={c.id} value={c.id} className="bg-card">
                               {c.code} - {c.title} (Level {c.level})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-bold text-foreground">Target Lecture:</label>
+                        <select
+                          value={resLectureId}
+                          onChange={(e) => setResLectureId(e.target.value)}
+                          required
+                          disabled={!coursesList.find((course) => course.id === resCourseId)?.lectures.length}
+                          className="w-full h-10 rounded-xl border border-input bg-muted/20 px-3 text-xs font-bold text-foreground cursor-pointer"
+                        >
+                          <option value="" disabled className="bg-card">Select a lecture</option>
+                          {(coursesList.find((course) => course.id === resCourseId)?.lectures || []).map((lecture) => (
+                            <option key={lecture.id} value={lecture.id} className="bg-card">
+                              {lecture.title}
                             </option>
                           ))}
                         </select>
@@ -1714,7 +1896,7 @@ export function AdminDashboard({
                       </div>
 
                       <Button type="submit" className="w-full font-black text-xs h-10 rounded-xl shadow-xs">
-                        Publish to Student Portal
+                        Save to Lecture & Publish
                       </Button>
                     </form>
                   </div>
@@ -1750,8 +1932,14 @@ export function AdminDashboard({
                               <div className="space-y-0.5 min-w-0">
                                 <h4 className="text-xs font-bold text-foreground truncate">{res.title}</h4>
                                 <p className="text-[11px] text-muted-foreground font-mono">
-                                  {course ? `${course.code} - ${course.title}` : "General"} • {res.date}
+                                  {course ? `${course.code} - ${course.title}` : "General"}
+                                  {res.lectureTitle ? ` • ${res.lectureTitle}` : ""}
                                 </p>
+                                {res.localOnly && (
+                                  <p className="text-[11px] font-semibold text-amber-500">
+                                    Saved only in this browser; reattach it to publish.
+                                  </p>
+                                )}
                                 <a
                                   href={res.url}
                                   target="_blank"
@@ -1767,6 +1955,7 @@ export function AdminDashboard({
                             <button
                               type="button"
                               onClick={() => handleDeleteResource(res.id)}
+                              title={res.localOnly ? "Remove browser-only resource" : "Remove from lecture"}
                               className="text-muted-foreground hover:text-destructive p-1 rounded-md"
                             >
                               <Trash2 className="size-3.5" />

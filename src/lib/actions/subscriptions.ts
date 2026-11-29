@@ -109,18 +109,26 @@ export async function submitPaymentRequestAction(
       return { success: false, error: "يجب تسجيل الدخول أولاً لإرسال طلب التفعيل." }
     }
 
-    const paymentMethod = formData.get("paymentMethod") as string
-    const senderPhone = formData.get("senderPhone") as string
-    const referenceNumber = formData.get("referenceNumber") as string
+    const paymentMethod = formData.get("paymentMethod")
+    const senderPhone = formData.get("senderPhone")
+    const referenceNumber = formData.get("referenceNumber")
     const receiptFile = formData.get("receiptFile") as File | null
 
-    if (!paymentMethod || !senderPhone || !referenceNumber) {
+    if (
+      (paymentMethod !== "instapay" && paymentMethod !== "vodafone_cash") ||
+      typeof senderPhone !== "string" ||
+      typeof referenceNumber !== "string"
+    ) {
       return { success: false, error: "يرجى تعبئة جميع بيانات التحويل المطلوبة." }
     }
 
-    const cleanMethod = paymentMethod === "instapay" ? "instapay" : "vodafone_cash"
+    const cleanMethod = paymentMethod
     const cleanPhone = sanitizeInput(senderPhone)
     const cleanRef = sanitizeInput(referenceNumber)
+
+    if (!cleanPhone || !cleanRef || cleanPhone.length > 64 || cleanRef.length > 128) {
+      return { success: false, error: "يرجى إدخال رقم هاتف ورقم مرجعي صالحين." }
+    }
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const client: any = createAdminClient() || supabase
@@ -171,25 +179,49 @@ export async function submitPaymentRequestAction(
     }
 
     // Insert payment request
-    const { error: insertErr } = await client.from("payment_requests").insert({
-      user_id: user.id,
-      payment_method: cleanMethod,
-      sender_phone: cleanPhone,
-      reference_number: cleanRef,
-      amount: 30,
-      screenshot_url: screenshotUrl || null,
-      status: "pending",
-    })
+    const { data: request, error: insertErr } = await client
+      .from("payment_requests")
+      .insert({
+        user_id: user.id,
+        payment_method: cleanMethod,
+        sender_phone: cleanPhone,
+        reference_number: cleanRef,
+        amount: 30,
+        screenshot_url: screenshotUrl || null,
+        status: "pending",
+      })
+      .select("id")
+      .single()
 
-    if (insertErr) {
-      return { success: false, error: `فشل تسجيل الطلب: ${insertErr.message}` }
+    if (insertErr || !request) {
+      if (insertErr) {
+        return { success: false, error: `فشل تسجيل الطلب: ${insertErr.message}` }
+      }
+      return { success: false, error: "فشل تسجيل الطلب: لم يتم إرجاع معرّف الطلب." }
     }
 
     // Update profile subscription_status to pending
-    await client
+    const { data: pendingProfile, error: profileError } = await client
       .from("profiles")
       .update({ subscription_status: "pending" })
       .eq("id", user.id)
+      .select("id")
+      .maybeSingle()
+
+    if (profileError || !pendingProfile) {
+      const { error: cleanupError } = await client
+        .from("payment_requests")
+        .delete()
+        .eq("id", request.id)
+        .eq("user_id", user.id)
+
+      const profileFailure = profileError?.message || "لم يتم العثور على ملف المستخدم"
+      const cleanupFailure = cleanupError ? ` تعذر التراجع عن تسجيل الطلب: ${cleanupError.message}` : ""
+      return {
+        success: false,
+        error: `تم رفض تحديث حالة الاشتراك: ${profileFailure}.${cleanupFailure}`,
+      }
+    }
 
     // Dispatch real in-app notification to the student
     await dispatchRealNotification({
@@ -350,7 +382,7 @@ export async function approvePaymentRequestAction(
     const { client, user: adminUser } = await assertAdminCaller()
 
     // 1. Update payment request status
-    const { error: reqErr } = await client
+    const { data: updatedRequest, error: reqErr } = await client
       .from("payment_requests")
       .update({
         status: "approved",
@@ -358,21 +390,38 @@ export async function approvePaymentRequestAction(
         reviewed_by: adminUser.id,
       })
       .eq("id", requestId)
+      .eq("user_id", userId)
+      .eq("status", "pending")
+      .select("id, user_id")
+      .maybeSingle()
 
     if (reqErr) {
       return { success: false, error: reqErr.message }
     }
+    if (!updatedRequest) {
+      return { success: false, error: "الطلب غير موجود أو تمت مراجعته مسبقاً." }
+    }
 
     // 2. Activate user subscription in profiles
-    const { error: profErr } = await client
+    const { data: updatedProfile, error: profErr } = await client
       .from("profiles")
       .update({
         subscription_status: "active",
       })
-      .eq("id", userId)
+      .eq("id", updatedRequest.user_id)
+      .select("id")
+      .maybeSingle()
 
-    if (profErr) {
-      return { success: false, error: profErr.message }
+    if (profErr || !updatedProfile) {
+      const { error: rollbackError } = await client
+        .from("payment_requests")
+        .update({ status: "pending", reviewed_at: null, reviewed_by: null })
+        .eq("id", updatedRequest.id)
+        .eq("status", "approved")
+
+      const reason = profErr?.message || "لم يتم العثور على ملف الطالب"
+      const rollbackMessage = rollbackError ? ` تعذر إعادة الطلب إلى الانتظار: ${rollbackError.message}` : ""
+      return { success: false, error: `تعذر تفعيل اشتراك الطالب: ${reason}.${rollbackMessage}` }
     }
 
     // 3. Send celebratory in-app notification to the student
@@ -410,7 +459,7 @@ export async function rejectPaymentRequestAction(
     const cleanReason = reason ? sanitizeInput(reason) : "لم يتم التأكد من صحة التحويل"
 
     // 1. Update payment request
-    const { error: reqErr } = await client
+    const { data: updatedRequest, error: reqErr } = await client
       .from("payment_requests")
       .update({
         status: "rejected",
@@ -419,18 +468,39 @@ export async function rejectPaymentRequestAction(
         reviewed_by: adminUser.id,
       })
       .eq("id", requestId)
+      .eq("user_id", userId)
+      .eq("status", "pending")
+      .select("id, user_id")
+      .maybeSingle()
 
     if (reqErr) {
       return { success: false, error: reqErr.message }
     }
+    if (!updatedRequest) {
+      return { success: false, error: "الطلب غير موجود أو تمت مراجعته مسبقاً." }
+    }
 
     // 2. Set profile back to unpaid
-    await client
+    const { data: updatedProfile, error: profileError } = await client
       .from("profiles")
       .update({
         subscription_status: "unpaid",
       })
-      .eq("id", userId)
+      .eq("id", updatedRequest.user_id)
+      .select("id")
+      .maybeSingle()
+
+    if (profileError || !updatedProfile) {
+      const { error: rollbackError } = await client
+        .from("payment_requests")
+        .update({ status: "pending", admin_notes: null, reviewed_at: null, reviewed_by: null })
+        .eq("id", updatedRequest.id)
+        .eq("status", "rejected")
+
+      const reasonMessage = profileError?.message || "لم يتم العثور على ملف الطالب"
+      const rollbackMessage = rollbackError ? ` تعذر إعادة الطلب إلى الانتظار: ${rollbackError.message}` : ""
+      return { success: false, error: `تعذر تحديث حالة اشتراك الطالب: ${reasonMessage}.${rollbackMessage}` }
+    }
 
     // 3. Notify student
     await dispatchRealNotification({
@@ -476,7 +546,7 @@ export async function toggleUserSubscriptionAction(
 
     if (newStatus === "active") {
       // Also approve any pending payment requests for this user
-      await client
+      const { error: requestError } = await client
         .from("payment_requests")
         .update({
           status: "approved",
@@ -484,6 +554,13 @@ export async function toggleUserSubscriptionAction(
         })
         .eq("user_id", userId)
         .eq("status", "pending")
+
+      if (requestError) {
+        return {
+          success: false,
+          error: `تم تفعيل الاشتراك، لكن تعذر اعتماد طلبات الدفع المعلقة: ${requestError.message}`,
+        }
+      }
 
       await dispatchRealNotification({
         target_type: "user",
@@ -641,7 +718,7 @@ export async function manuallyActivateUserByEmailOrIdAction(
     }
 
     // Also auto-approve any pending payment requests for this user
-    await client
+    const { error: requestError } = await client
       .from("payment_requests")
       .update({
         status: "approved",
@@ -649,6 +726,13 @@ export async function manuallyActivateUserByEmailOrIdAction(
       })
       .eq("user_id", targetProfile.id)
       .eq("status", "pending")
+
+    if (requestError) {
+      return {
+        success: false,
+        error: `تم تفعيل الاشتراك، لكن تعذر اعتماد طلبات الدفع المعلقة: ${requestError.message}`,
+      }
+    }
 
     // Send notification
     await dispatchRealNotification({

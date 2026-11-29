@@ -51,8 +51,17 @@ export async function dispatchRealNotification({
   }
 
   try {
-    await assertAdminCaller()
     const supabase = await createClient()
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+    const isSelfNotification =
+      !!user && target_type === "user" && target_user_id === user.id
+
+    if (!isSelfNotification) {
+      await assertAdminCaller()
+    }
+
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const client: any = createAdminClient() || supabase
 
