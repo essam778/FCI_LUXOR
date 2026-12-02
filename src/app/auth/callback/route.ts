@@ -1,13 +1,17 @@
-import { NextResponse } from "next/server"
-import { createClient, createAdminClient } from "@/lib/supabase/server"
-import { cookies } from "next/headers"
+import { NextResponse, type NextRequest } from "next/server"
+import { createServerClient, type CookieOptions } from "@supabase/ssr"
+import { createAdminClient } from "@/lib/supabase/server"
 import { addDeviceToken, MAX_ACTIVE_DEVICES } from "@/lib/auth/deviceSession"
+import type { Database } from "@/types/database"
+import type { EmailOtpType } from "@supabase/supabase-js"
 
 export const dynamic = "force-dynamic"
 
-export async function GET(request: Request) {
+export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url)
   const code = searchParams.get("code")
+  const tokenHash = searchParams.get("token_hash")
+  const otpType = searchParams.get("type") as EmailOtpType | null
   const rawNext = searchParams.get("next") ?? "/dashboard"
 
   // Prevent Open Redirect: ensure next is a relative path starting with a single '/'
@@ -40,38 +44,61 @@ export async function GET(request: Request) {
     )
   }
 
-  if (!code) {
+  if (!code && !(tokenHash && otpType)) {
     console.warn("[AuthCallback] Missing authorization code in request")
     return NextResponse.redirect(
       `${baseUrl}/login?error=auth_callback_failed&message=${encodeURIComponent("رمز التفويض مفقود أو غير صالح")}`
     )
   }
 
-  const supabase = await createClient()
-  const { data: authData, error: exchangeError } = await supabase.auth.exchangeCodeForSession(code)
+  // Collect cookies set by Supabase SSR so they are attached directly to the redirect response
+  const cookiesToApply: { name: string; value: string; options: CookieOptions }[] = []
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
+  const supabaseAnonKey =
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    process.env.NEXT_SUPABASE_ANON!
 
-  if (exchangeError || !authData?.user) {
-    console.error("[AuthCallback] Failed exchanging code for session:", exchangeError)
-    const errorMsg = exchangeError?.message?.includes("code verifier")
-      ? "انتهت صلاحية جلسة تسجيل الدخول، يُرجى إعادة المحاولة."
-      : exchangeError?.message || "فشل التحقق من جلسة الدخول"
+  const supabase = createServerClient<Database>(supabaseUrl, supabaseAnonKey, {
+    cookies: {
+      getAll() {
+        return request.cookies.getAll()
+      },
+      setAll(cookiesToSet: { name: string; value: string; options: CookieOptions }[]) {
+        cookiesToSet.forEach((c) => cookiesToApply.push(c))
+      },
+    },
+  })
+
+  let authUser = null
+  let authError = null
+
+  if (code) {
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code)
+    authUser = data?.user ?? null
+    authError = error
+  } else if (tokenHash && otpType) {
+    const { data, error } = await supabase.auth.verifyOtp({
+      token_hash: tokenHash,
+      type: otpType,
+    })
+    authUser = data?.user ?? null
+    authError = error
+  }
+
+  if (authError || !authUser) {
+    console.error("[AuthCallback] Failed exchanging code/token for session:", authError)
+    const errorMsg = authError?.message?.includes("code verifier")
+      ? "انتهت صلاحية جلسة تسجيل الدخول أو تغيّر نطاق المتصفح، يُرجى إعادة المحاولة من نفس الصفحة."
+      : authError?.message || "فشل التحقق من جلسة الدخول"
     return NextResponse.redirect(
       `${baseUrl}/login?error=auth_callback_failed&message=${encodeURIComponent(errorMsg)}`
     )
   }
 
-  const user = authData.user
+  const user = authUser
 
   // Multi-device session token handling (up to 2 devices: e.g. Mobile + Laptop/Tablet)
   const deviceToken = crypto.randomUUID()
-  const cookieStore = await cookies()
-  cookieStore.set("fci_device_session", deviceToken, {
-    path: "/",
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    maxAge: 60 * 60 * 24 * 30, // 30 days
-  })
 
   const displayName =
     user.user_metadata?.full_name ||
@@ -120,5 +147,17 @@ export async function GET(request: Request) {
     })
   }
 
-  return NextResponse.redirect(`${baseUrl}${next}`)
+  const response = NextResponse.redirect(`${baseUrl}${next}`)
+  cookiesToApply.forEach(({ name, value, options }) => {
+    response.cookies.set(name, value, options)
+  })
+  response.cookies.set("fci_device_session", deviceToken, {
+    path: "/",
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    maxAge: 60 * 60 * 24 * 30, // 30 days
+  })
+
+  return response
 }

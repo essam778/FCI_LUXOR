@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
-import { cookies } from "next/headers"
+import { cookies, headers } from "next/headers"
 import { createClient, createAdminClient } from "@/lib/supabase/server"
 import { loginSchema, signupSchema, resetPasswordSchema, updatePasswordSchema } from "@/lib/validators/auth"
 import { sanitizeRedirectPath } from "@/lib/security"
@@ -17,6 +17,23 @@ export type AuthActionResult = {
   error?: string
   message?: string
   email?: string
+}
+
+async function getRequestOrigin(): Promise<string> {
+  try {
+    const hdrs = await headers()
+    const originHeader = hdrs.get("origin")
+    if (originHeader) return originHeader.replace(/\/+$/, "")
+    const forwardedHost = hdrs.get("x-forwarded-host") || hdrs.get("host")
+    if (forwardedHost) {
+      const proto = hdrs.get("x-forwarded-proto") || (forwardedHost.startsWith("localhost") ? "http" : "https")
+      return `${proto}://${forwardedHost}`.replace(/\/+$/, "")
+    }
+  } catch {
+    // fallback below
+  }
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://study-plus-plus.vercel.app"
+  return siteUrl.startsWith("http") ? siteUrl.replace(/\/+$/, "") : `https://${siteUrl.replace(/\/+$/, "")}`
 }
 
 export async function login(
@@ -111,11 +128,13 @@ export async function signup(
     return { error: parsed.error.issues[0].message }
   }
 
+  const origin = await getRequestOrigin()
   const supabase = await createClient()
   const { data, error } = await supabase.auth.signUp({
     email: parsed.data.email,
     password: parsed.data.password,
     options: {
+      emailRedirectTo: `${origin}/auth/callback`,
       data: {
         display_name: parsed.data.displayName,
         university: parsed.data.university,
@@ -221,8 +240,7 @@ export async function requestPasswordReset(
     return { error: parsed.error.issues[0].message }
   }
 
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://study-plus-plus.vercel.app"
-  const formattedOrigin = siteUrl.startsWith("http") ? siteUrl.replace(/\/+$/, "") : `https://${siteUrl.replace(/\/+$/, "")}`
+  const formattedOrigin = await getRequestOrigin()
 
   const supabase = await createClient()
   const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {
