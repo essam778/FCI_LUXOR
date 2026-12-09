@@ -1,55 +1,51 @@
 "use client"
 
 import * as React from "react"
-import Image from "next/image"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import {
-  BookOpen,
   ChevronDown,
   Layers,
   FileText,
   Play,
-  HelpCircle,
-  BookmarkCheck,
   Download,
   ExternalLink,
-  Workflow,
   Maximize2,
   X,
   RotateCcw,
   CheckCircle2,
-  ShieldCheck,
   Video,
   Cloud,
   Award,
   ArrowRight,
   Check,
-  Target,
-  AlertCircle,
-  Flame,
-  CheckSquare,
   Square,
-  TrendingUp,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import type { Course, LectureChapter, VideoItem, PdfItem, RoadmapItem, QuizQuestion } from "@/data/coursesData"
 import {
-  formatDuration,
+  countCourseQuestions,
+  normalizeLectureQuizzes,
+  type Course,
+  type LectureChapter,
+  type LectureQuiz,
+  type VideoItem,
+  type PdfItem,
+  type RoadmapItem,
+  type QuizQuestion,
+} from "@/data/coursesData"
+import {
   getCourseMistakes,
   seedMistakesCache,
   recordQuizMistakes,
   clearResolvedMistake,
   clearAllCourseMistakes,
   logQuizAttempt,
-  getCourseQuizHistory,
   seedQuizHistoryCache,
   getCourseProgress,
   seedProgressCache,
   addStudyTime,
   toggleLectureCompletion,
   markQuizPassed,
-  calculateMastery,
   type MistakeQuestionItem,
   type CourseProgressRecord,
 } from "@/lib/quizTracker"
@@ -177,11 +173,15 @@ function getLectureRoadmaps(lecture: LectureChapter): RoadmapItem[] {
   return []
 }
 
-function getLectureQuizQuestions(lecture: LectureChapter): QuizQuestion[] {
-  if (Array.isArray(lecture.quiz) && lecture.quiz.length > 0) {
-    return lecture.quiz
-  }
-  return []
+function getQuizSessionId(lectureId: string, quizId: string): string {
+  return `${lectureId}::${quizId}`
+}
+
+function scopeQuizQuestions(sessionId: string, questions: QuizQuestion[]): QuizQuestion[] {
+  return questions.map((question) => ({
+    ...question,
+    id: `${sessionId}::${question.id}`,
+  }))
 }
 
 export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyViewProps) {
@@ -202,10 +202,6 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
   }, [course])
 
   const parsed = parseCourseTitle(activeCourse.title)
-  const coverImg =
-    activeCourse.imageUrl ||
-    "https://images.unsplash.com/photo-1518770660439-4636190af475?w=800&auto=format&fit=crop&q=80"
-
   const levelText =
     activeCourse.level === 1
       ? "الفرقة الأولى"
@@ -292,18 +288,22 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
   const [quizSubmitted, setQuizSubmitted] = React.useState<Record<string, boolean>>({})
 
   // Learning Progress & Mistake Bank State – seeded from Supabase on mount
-  const [courseProgress, setCourseProgress] = React.useState<CourseProgressRecord>(() =>
-    getCourseProgress(activeCourse.id)
-  )
-  const [mistakesList, setMistakesList] = React.useState<MistakeQuestionItem[]>(() =>
-    getCourseMistakes(activeCourse.id)
-  )
+  const [courseProgress, setCourseProgress] = React.useState<CourseProgressRecord>(() => ({
+    courseId: activeCourse.id,
+    completedLectureIds: [],
+    passedQuizLectureIds: [],
+    totalStudySeconds: 0,
+    lastStudiedAt: 0,
+  }))
+  const [mistakesList, setMistakesList] = React.useState<MistakeQuestionItem[]>([])
   const [isMistakeBankOpen, setIsMistakeBankOpen] = React.useState(false)
   const [, setIsLoadingAnalytics] = React.useState(true)
 
   // On mount: load analytics from Supabase and seed local caches
   React.useEffect(() => {
     setIsLoadingAnalytics(true)
+    setCourseProgress(getCourseProgress(activeCourse.id))
+    setMistakesList(getCourseMistakes(activeCourse.id))
     Promise.all([
       fetchCourseProgress(activeCourse.id),
       fetchCourseMistakesFromDb(activeCourse.id),
@@ -358,7 +358,7 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
 
         // Auto submit if time limit reached in mock exam
         if (prev.timeLimitSeconds && nextSeconds >= prev.timeLimitSeconds) {
-          handleGradeQuizSession(prev.lectureId, prev.questions)
+          handleGradeQuizSession(prev)
           return { ...prev, elapsedSeconds: nextSeconds, isGraded: true }
         }
 
@@ -368,17 +368,28 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
 
     return () => clearInterval(interval)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeQuizSession?.isGraded, activeQuizSession?.questions])
+  }, [activeQuizSession?.isGraded, activeQuizSession?.questions, quizAnswers])
 
   const handleStartQuizSession = (
     lecture: { id: string; title: string },
     questions: QuizQuestion[],
-    options?: { isMockExam?: boolean; isMistakePractice?: boolean; timeLimitSeconds?: number }
+    options?: {
+      quizId?: string
+      quizTitle?: string
+      isMockExam?: boolean
+      isMistakePractice?: boolean
+      timeLimitSeconds?: number
+    }
   ) => {
+    const quizId = options?.quizId || `${lecture.id}-quiz`
+    const sessionId = getQuizSessionId(lecture.id, quizId)
     setActiveQuizSession({
+      sessionId,
+      quizId,
+      quizTitle: options?.quizTitle || lecture.title,
       lectureId: lecture.id,
       lectureTitle: lecture.title,
-      questions,
+      questions: scopeQuizQuestions(sessionId, questions),
       currentIndex: 0,
       isGraded: false,
       startTime: Date.now(),
@@ -389,11 +400,15 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
     })
   }
 
-  const handleReviewQuizSession = (lecture: LectureChapter, questions: QuizQuestion[]) => {
+  const handleReviewQuizSession = (lecture: LectureChapter, quiz: LectureQuiz) => {
+    const sessionId = getQuizSessionId(lecture.id, quiz.id)
     setActiveQuizSession({
+      sessionId,
+      quizId: quiz.id,
+      quizTitle: quiz.title,
       lectureId: lecture.id,
       lectureTitle: lecture.title,
-      questions,
+      questions: scopeQuizQuestions(sessionId, quiz.questions),
       currentIndex: 0,
       isGraded: true,
       startTime: Date.now(),
@@ -401,13 +416,14 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
     })
   }
 
-  const handleGradeQuizSession = (lectureId: string, questions: QuizQuestion[]) => {
-    const currentAnswers = quizAnswers[lectureId] || {}
+  const handleGradeQuizSession = (session: ActiveQuizSession) => {
+    const currentAnswers = quizAnswers[session.sessionId] || {}
+    const { lectureId, questions } = session
     const total = questions.length
     const correct = questions.filter((q) => currentAnswers[q.id] === q.correctIndex).length
     const pct = total > 0 ? Math.round((correct / total) * 100) : 0
-    const duration = activeQuizSession?.elapsedSeconds || 0
-    const lectureTitle = activeQuizSession?.lectureTitle || "كويز المحاضرة"
+    const duration = session.elapsedSeconds
+    const lectureTitle = session.lectureTitle
     const attemptId = `attempt-${Date.now()}`
 
     // 1. Record quiz attempt locally + sync to Supabase
@@ -416,12 +432,14 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
       courseId: activeCourse.id,
       lectureId,
       lectureTitle,
+      quizId: session.quizId,
+      quizTitle: session.quizTitle,
       score: pct,
       totalQuestions: total,
       correctCount: correct,
       durationSeconds: duration,
       timestamp: Date.now(),
-      isMockExam: activeQuizSession?.isMockExam,
+      isMockExam: session.isMockExam,
     }
     logQuizAttempt(attemptRecord)
     logQuizAttemptToDb(attemptRecord).catch(() => {/* silent */})
@@ -462,19 +480,23 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
       markQuizPassedInDb(activeCourse.id, lectureId).catch(() => {/* silent */})
     }
 
-    setQuizSubmitted((prev) => ({ ...prev, [lectureId]: true }))
-    setActiveQuizSession((prev) => (prev ? { ...prev, isGraded: true } : null))
+    setQuizSubmitted((prev) => ({ ...prev, [session.sessionId]: true }))
+    setActiveQuizSession((prev) =>
+      prev?.sessionId === session.sessionId ? { ...prev, isGraded: true } : prev
+    )
   }
 
   // Course-Wide Mock Exam Generator
   const handleStartCourseMockExam = () => {
     const allQuestions: QuizQuestion[] = []
     activeCourse.lectures.forEach((lec) => {
-      const qList = getLectureQuizQuestions(lec)
-      qList.forEach((q) => {
-        allQuestions.push({
-          ...q,
-          question: `[${lec.title}] ${q.question}`,
+      normalizeLectureQuizzes(lec).forEach((quiz) => {
+        quiz.questions.forEach((question) => {
+          allQuestions.push({
+            ...question,
+            id: `${lec.id}:${quiz.id}:${question.id}`,
+            question: `[${lec.title} · ${quiz.title}] ${question.question}`,
+          })
         })
       })
     })
@@ -490,7 +512,12 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
     handleStartQuizSession(
       { id: "mock-exam", title: `الامتحان المجمع الشامل: ${activeCourse.title}` },
       shuffled,
-      { isMockExam: true, timeLimitSeconds: Math.min(30 * 60, shuffled.length * 90) }
+      {
+        quizId: `${activeCourse.id}-mock-exam`,
+        quizTitle: `الامتحان المجمع: ${activeCourse.title}`,
+        isMockExam: true,
+        timeLimitSeconds: Math.min(30 * 60, shuffled.length * 90),
+      }
     )
   }
 
@@ -509,7 +536,7 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
     handleStartQuizSession(
       { id: "mistake-practice", title: "مراجعة وحل الأسئلة التي أخطأت فيها" },
       questions,
-      { isMistakePractice: true }
+      { quizId: "mistake-bank", quizTitle: "مراجعة الأخطاء", isMistakePractice: true }
     )
   }
 
@@ -528,31 +555,30 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
     }))
   }
 
-  const handleSelectQuizAnswer = (lectureId: string, qId: string | number, optIdx: number) => {
+  const handleSelectQuizAnswer = (sessionId: string, qId: string | number, optIdx: number) => {
     setQuizAnswers((prev) => ({
       ...prev,
-      [lectureId]: {
-        ...(prev[lectureId] || {}),
+      [sessionId]: {
+        ...(prev[sessionId] || {}),
         [qId]: optIdx,
       },
     }))
   }
 
-  const handleResetQuiz = (lectureId: string) => {
-    setQuizAnswers((prev) => ({ ...prev, [lectureId]: {} }))
-    setQuizSubmitted((prev) => ({ ...prev, [lectureId]: false }))
+  const handleResetQuiz = (sessionId: string) => {
+    setQuizAnswers((prev) => ({ ...prev, [sessionId]: {} }))
+    setQuizSubmitted((prev) => ({ ...prev, [sessionId]: false }))
   }
 
-  const handleSubmitQuiz = (lectureId: string) => {
-    setQuizSubmitted((prev) => ({ ...prev, [lectureId]: true }))
-    if (activeQuizSession) {
-      handleGradeQuizSession(activeQuizSession.lectureId, activeQuizSession.questions)
+  const handleSubmitQuiz = (sessionId: string) => {
+    if (activeQuizSession?.sessionId === sessionId) {
+      handleGradeQuizSession(activeQuizSession)
     }
   }
 
   // Summary counts
   const totalLecs = activeCourse.lectures.length
-  const totalTopics = activeCourse.lectures.reduce((acc, lec) => acc + (lec.topics?.length || 0), 0)
+  const totalQuestions = countCourseQuestions(activeCourse.lectures)
   const totalVids = activeCourse.lectures.reduce(
     (acc, l) => acc + (l.videos?.length || (l.videoUrl ? 1 : 0)),
     0
@@ -582,26 +608,24 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
           <span className="text-foreground font-bold truncate max-w-[150px] sm:max-w-none">{parsed.ar}</span>
         </nav>
 
-        {/* Colorful Exit to Semester Courses Button requested by the user */}
         <Link
           href={semesterUrl}
-          className="group relative inline-flex items-center gap-2 self-start sm:self-auto px-4 py-2 sm:px-5 sm:py-2.5 rounded-2xl text-xs sm:text-sm font-black text-white shadow-lg overflow-hidden transition-all duration-300 hover:scale-[1.03] active:scale-95 cursor-pointer bg-gradient-to-r from-violet-600 via-fuchsia-600 to-pink-500 hover:from-violet-500 hover:via-fuchsia-500 hover:to-pink-400 shadow-fuchsia-500/25"
+          className="group inline-flex items-center gap-2 self-start sm:self-auto px-4 py-2 sm:px-5 sm:py-2.5 rounded-xl text-xs sm:text-sm font-bold text-primary-foreground bg-primary hover:brightness-110 transition-colors cursor-pointer"
         >
-          <ArrowRight className="size-4 stroke-[2.5] rtl:rotate-0 rotate-180 group-hover:-translate-x-1 transition-transform" />
+          <ArrowRight className="size-4 rtl:rotate-0 rotate-180 group-hover:-translate-x-1 transition-transform" />
           <span>العودة لمواد {semText}</span>
-          <span className="size-2 rounded-full bg-white/90 animate-ping ms-1" />
         </Link>
       </div>
 
       {/* Free Trial Banner */}
       {isFreeTrial && (
-        <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-emerald-500/15 via-emerald-500/10 to-transparent border border-emerald-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
+        <div className="p-4 sm:p-5 rounded-2xl bg-success/10 border border-success/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="size-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+            <div className="size-10 rounded-xl bg-success/15 text-success flex items-center justify-center shrink-0">
               <CheckCircle2 className="size-5" />
             </div>
             <div className="space-y-0.5">
-              <h4 className="text-xs sm:text-sm font-black text-emerald-400">
+              <h4 className="text-xs sm:text-sm font-black text-success">
                 مقرر متاح للتجربة المجانية
               </h4>
               <p className="text-[11px] sm:text-xs text-muted-foreground leading-relaxed">
@@ -612,223 +636,99 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
 
           <Link
             href={semesterUrl}
-            className="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs transition-colors shadow-sm"
+            className="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-xs transition-colors shadow-sm"
           >
             <span>استعراض باقي مواد {semText}</span>
           </Link>
         </div>
       )}
 
-      {/* 2. Course Hero Banner */}
-      <div className="rounded-2xl sm:rounded-3xl border border-border/80 bg-card/85 backdrop-blur-xl overflow-hidden shadow-lg space-y-4 sm:space-y-6">
-        {/* Cover Image Banner */}
-        <div className="h-36 sm:h-56 md:h-64 w-full relative overflow-hidden bg-muted">
-          <Image
-            src={coverImg}
-            alt={activeCourse.title}
-            fill
-            className="object-cover"
-            sizes="(max-width: 768px) 100vw, (max-width: 1200px) 90vw, 1024px"
-            priority
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-card via-card/30 to-black/25" />
-
-          {/* Badges on image */}
-          <div className="absolute top-3 start-3 end-3 flex items-center justify-between gap-1.5 flex-wrap">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="font-mono text-[10px] sm:text-xs font-black px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg bg-primary text-primary-foreground shadow-sm">
-                {activeCourse.code}
-              </span>
-              <span className="text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-md bg-card/90 backdrop-blur-md border border-border text-foreground">
-                {levelText}
-              </span>
-              <span className="text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-md bg-card/90 backdrop-blur-md border border-border text-foreground">
-                {semText}
-              </span>
-            </div>
-
-            <span className="text-[10px] sm:text-xs font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 backdrop-blur-md flex items-center gap-1">
-              <ShieldCheck className="size-3" />
-              <span>معتمد</span>
-            </span>
-          </div>
-        </div>
-
-        {/* Course Header Details (Mobile Friendly Typography) */}
-        <div className="p-4 sm:p-7 pt-0 space-y-3 sm:space-y-4">
-          <div className="space-y-1">
-            <h1 className="text-lg sm:text-2xl md:text-3xl font-black text-foreground tracking-tight leading-snug">
+      <section className="rounded-2xl border border-border bg-card p-4 sm:p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+          <div className="min-w-0 space-y-2">
+            <h1 className="text-xl sm:text-2xl font-black text-foreground leading-snug">
               {parsed.ar}
             </h1>
             {parsed.en && (
-              <p dir="ltr" className="text-[11px] sm:text-xs font-mono text-muted-foreground text-start">
+              <p dir="ltr" className="text-xs font-mono text-muted-foreground text-start">
                 {parsed.en}
               </p>
             )}
+            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed max-w-3xl">
+              {activeCourse.description}
+            </p>
           </div>
 
-          <p className="text-[11px] sm:text-xs md:text-sm text-muted-foreground leading-relaxed max-w-3xl line-clamp-3">
-            {activeCourse.description}
-          </p>
-
-          {/* Metrics Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 pt-3 border-t border-border/60">
-            <div className="p-2 sm:p-3 rounded-xl sm:rounded-2xl bg-muted/30 border border-border/50 text-center space-y-0.5">
-              <div className="text-sm sm:text-lg font-black text-foreground flex items-center justify-center gap-1">
-                <Layers className="size-3.5 sm:size-4 text-primary" />
-                <span>{totalLecs}</span>
-              </div>
-              <div className="text-[10px] sm:text-[11px] text-muted-foreground">محاضرات</div>
-            </div>
-
-            <div className="p-2 sm:p-3 rounded-xl sm:rounded-2xl bg-muted/30 border border-border/50 text-center space-y-0.5">
-              <div className="text-sm sm:text-lg font-black text-foreground flex items-center justify-center gap-1">
-                <FileText className="size-3.5 sm:size-4 text-emerald-500" />
-                <span>{totalTopics}</span>
-              </div>
-              <div className="text-[10px] sm:text-[11px] text-muted-foreground">موضوعات</div>
-            </div>
-
-            <div className="p-2 sm:p-3 rounded-xl sm:rounded-2xl bg-muted/30 border border-border/50 text-center space-y-0.5">
-              <div className="text-sm sm:text-lg font-black text-foreground flex items-center justify-center gap-1">
-                <Video className="size-3.5 sm:size-4 text-sky-500" />
-                <span>{totalVids}</span>
-              </div>
-              <div className="text-[10px] sm:text-[11px] text-muted-foreground">فيديوهات</div>
-            </div>
-
-            <div className="p-2 sm:p-3 rounded-xl sm:rounded-2xl bg-muted/30 border border-border/50 text-center space-y-0.5">
-              <div className="text-sm sm:text-lg font-black text-foreground flex items-center justify-center gap-1">
-                <FileText className="size-3.5 sm:size-4 text-amber-500" />
-                <span>{totalPdfs}</span>
-              </div>
-              <div className="text-[10px] sm:text-[11px] text-muted-foreground">سلايدات PDF</div>
+          <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-2 shrink-0">
+            <span dir="ltr" className="font-mono font-bold text-sm text-primary">
+              {activeCourse.code}
+            </span>
+            <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+              <span>{levelText}</span>
+              <span aria-hidden="true">·</span>
+              <span>{semText}</span>
             </div>
           </div>
         </div>
-      </div>
 
-      {/* 2.5. Real-Time Student Learning Analytics & Mastery Dashboard */}
-      {(() => {
-        const completedCount = courseProgress.completedLectureIds.length
-        const totalCount = Math.max(1, totalLecs)
-        const progressPct = Math.round((completedCount / totalCount) * 100)
-        const historyScores = getCourseQuizHistory(activeCourse.id).map((a) => a.score)
-        const mastery = calculateMastery(courseProgress, totalLecs, historyScores)
-
-        return (
-          <div className="rounded-2xl sm:rounded-3xl border border-border/80 bg-card/90 backdrop-blur-xl p-4 sm:p-6 shadow-lg space-y-4">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-border/60">
-              <div className="space-y-1 text-start">
-                <div className="flex items-center gap-2">
-                  <Flame className="size-5 text-amber-500 animate-pulse" />
-                  <h3 className="text-sm sm:text-base font-black text-foreground">
-                    مؤشرات التعلم ومستوى الإتقان
-                  </h3>
-                  <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full border ${mastery.colorClass}`}>
-                    {mastery.tierBadge}
-                  </span>
-                </div>
-                <p className="text-xs text-muted-foreground">{mastery.description}</p>
-              </div>
-
-              {/* Action Buttons: Mock Exam & Mistake Bank */}
-              <div className="flex items-center gap-2 flex-wrap self-stretch sm:self-auto">
-                <Button
-                  size="sm"
-                  onClick={handleStartCourseMockExam}
-                  className="h-9 px-3.5 rounded-xl font-bold text-xs bg-gradient-to-r from-primary to-indigo-600 text-white shadow-sm hover:brightness-110 gap-1.5 cursor-pointer"
-                >
-                  <Target className="size-3.5" />
-                  <span>امتحان مجمع على المادة</span>
-                </Button>
-
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setIsMistakeBankOpen(true)}
-                  className={`h-9 px-3 rounded-xl font-bold text-xs gap-1.5 cursor-pointer border ${
-                    mistakesList.length > 0
-                      ? "border-rose-500/40 text-rose-500 hover:bg-rose-500/10"
-                      : "border-border text-muted-foreground hover:bg-muted"
-                  }`}
-                >
-                  <AlertCircle className="size-3.5" />
-                  <span>بنك مراجعة أخطائي</span>
-                  {mistakesList.length > 0 && (
-                    <span className="size-4.5 rounded-full bg-rose-500 text-white text-[10px] font-mono font-black flex items-center justify-center">
-                      {mistakesList.length}
-                    </span>
-                  )}
-                </Button>
-              </div>
-            </div>
-
-            {/* Metrics Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {/* Metric 1: Completion Progress */}
-              <div className="p-3.5 rounded-2xl border border-border/60 bg-muted/20 space-y-2 text-start">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-muted-foreground font-bold flex items-center gap-1.5">
-                    <CheckSquare className="size-3.5 text-emerald-500" />
-                    <span>نسبة إنجاز المنهج:</span>
-                  </span>
-                  <strong className="font-mono text-foreground font-black">{progressPct}%</strong>
-                </div>
-                <div className="w-full h-2 rounded-full bg-muted overflow-hidden">
-                  <div
-                    className="h-full bg-gradient-to-r from-primary to-emerald-400 rounded-full transition-all duration-500"
-                    style={{ width: `${progressPct}%` }}
-                  />
-                </div>
-                <div className="text-[10px] text-muted-foreground font-mono">
-                  {completedCount} من {totalLecs} محاضرات مكتملة
-                </div>
-              </div>
-
-              {/* Metric 2: Active Study Time */}
-              <div className="p-3.5 rounded-2xl border border-border/60 bg-muted/20 space-y-1 text-start">
-                <span className="text-muted-foreground font-bold text-xs flex items-center gap-1.5">
-                  <span className="relative flex size-2">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                    <span className="relative inline-flex rounded-full size-2 bg-emerald-500" />
-                  </span>
-                  <span>وقت المذاكرة الفعلي:</span>
-                </span>
-                <div className="text-base sm:text-lg font-mono font-black text-foreground pt-1">
-                  {formatDuration(courseProgress.totalStudySeconds || 0)}
-                </div>
-                <p className="text-[10px] text-muted-foreground">يتم احتساب الوقت أثناء وجودك داخل المادة</p>
-              </div>
-
-              {/* Metric 3: Mastery Score */}
-              <div className="p-3.5 rounded-2xl border border-border/60 bg-muted/20 space-y-1 text-start">
-                <span className="text-muted-foreground font-bold text-xs flex items-center gap-1.5">
-                  <TrendingUp className="size-3.5 text-primary" />
-                  <span>مستوى الاستيعاب الأكاديمي:</span>
-                </span>
-                <div className="flex items-baseline gap-2 pt-1">
-                  <span className="text-xl sm:text-2xl font-mono font-black text-primary">
-                    {mastery.percentage}%
-                  </span>
-                  <span className="text-xs font-bold text-muted-foreground">{mastery.tierName}</span>
-                </div>
-                <p className="text-[10px] text-muted-foreground">محسوب بناءً على الكويزات والانتظام</p>
-              </div>
-            </div>
+        <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 border-t border-border pt-4 text-center">
+          <div>
+            <dt className="text-[11px] text-muted-foreground">المحاضرات</dt>
+            <dd className="font-mono font-bold text-foreground">{totalLecs}</dd>
           </div>
-        )
-      })()}
+          <div>
+            <dt className="text-[11px] text-muted-foreground">الأسئلة</dt>
+            <dd className="font-mono font-bold text-foreground">{totalQuestions}</dd>
+          </div>
+          <div>
+            <dt className="text-[11px] text-muted-foreground">الفيديوهات</dt>
+            <dd className="font-mono font-bold text-foreground">{totalVids}</dd>
+          </div>
+          <div>
+            <dt className="text-[11px] text-muted-foreground">ملفات PDF</dt>
+            <dd className="font-mono font-bold text-foreground">{totalPdfs}</dd>
+          </div>
+        </dl>
+      </section>
 
       {/* 3. Lectures List (Clean, Structured, NOT Dumped Open) */}
       <div className="space-y-3 sm:space-y-4">
         <div className="flex items-center justify-between pb-1">
           <h2 className="text-base sm:text-xl font-black text-foreground flex items-center gap-2">
-            <BookOpen className="size-4.5 sm:size-5 text-primary" />
             <span>محاضرات المنهج ({totalLecs})</span>
           </h2>
           <span className="text-[10px] sm:text-xs text-muted-foreground">اختر المحاضرة لفتح محتواها</span>
         </div>
+
+        <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-border bg-card p-3.5 sm:px-4">
+          <h2 className="text-xs sm:text-sm font-bold text-foreground">الاختبار والمراجعة</h2>
+          <div className="flex items-center gap-2 flex-wrap">
+            <Button
+              size="sm"
+              onClick={handleStartCourseMockExam}
+              className="h-9 px-3.5 rounded-lg font-bold text-xs gap-1.5 cursor-pointer"
+            >
+              <span>امتحان مجمع على المادة</span>
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setIsMistakeBankOpen(true)}
+              className={`h-9 px-3 rounded-lg font-bold text-xs gap-1.5 cursor-pointer ${
+                mistakesList.length > 0
+                  ? "border-rose-500/40 text-rose-500 hover:bg-rose-500/10"
+                  : "text-muted-foreground"
+              }`}
+            >
+              <span>بنك مراجعة أخطائي</span>
+              {mistakesList.length > 0 && (
+                <span className="size-4.5 rounded-full bg-rose-500 text-white text-[10px] font-mono font-black flex items-center justify-center">
+                  {mistakesList.length}
+                </span>
+              )}
+            </Button>
+          </div>
+        </section>
 
         {activeCourse.lectures.length === 0 ? (
           <div className="p-8 sm:p-12 text-center rounded-2xl border border-dashed border-border bg-card/60 space-y-2">
@@ -837,14 +737,19 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
             <p className="text-[11px] text-muted-foreground">سيتم إضافة المحاضرات والملفات قريباً.</p>
           </div>
         ) : (
-          <div className="space-y-3 sm:space-y-3.5">
+          <div className="overflow-hidden rounded-xl border border-border bg-card divide-y divide-border">
             {activeCourse.lectures.map((lecture, lecIdx) => {
               const isOpen = !!openLectures[lecture.id]
               const videos = getLectureVideos(lecture)
               const pdfs = getLecturePdfs(lecture)
               const roadmaps = getLectureRoadmaps(lecture)
               const links = lecture.links || []
-              const quizQuestions = getLectureQuizQuestions(lecture)
+              const lectureQuizzes = normalizeLectureQuizzes(lecture).filter(
+                (quiz) => quiz.questions.length > 0
+              )
+              const submittedQuizCount = lectureQuizzes.filter(
+                (quiz) => quizSubmitted[getQuizSessionId(lecture.id, quiz.id)]
+              ).length
 
               const activeVidUrl = activeVideoPerLecture[lecture.id]
               const activeVidObj = videos.find((v) => v.url === activeVidUrl)
@@ -856,49 +761,43 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                 ?.filter((t) => t.doctorNote && t.doctorNote.trim().length > 0)
                 .map((t) => ({ title: t.title, note: t.doctorNote as string }))
 
-              // Quiz state
-              const answersForLec = quizAnswers[lecture.id] || {}
-              const isSubmitted = !!quizSubmitted[lecture.id]
-              const correctCount = isSubmitted
-                ? quizQuestions.filter((q) => answersForLec[q.id] === q.correctIndex).length
-                : 0
-
               return (
                 <div
                   key={lecture.id || lecIdx}
                   id={`lecture-${lecture.id}`}
-                  className="rounded-2xl border border-slate-800/80 bg-[#070d18] shadow-lg overflow-hidden transition-all duration-200"
+                  className="bg-transparent transition-colors duration-200"
                 >
-                  {/* Lecture Header Row - Vivid Blue / Azure Banner matching user layout */}
                   <div
                     onClick={() => toggleLecture(lecture.id)}
-                    className="p-4 sm:p-5 flex items-center justify-between gap-3 cursor-pointer bg-gradient-to-r from-sky-500 via-sky-600 to-blue-600 text-white rounded-2xl select-none transition-all shadow-md hover:shadow-lg hover:brightness-105"
+                    className={`p-4 sm:p-5 flex items-center justify-between gap-3 cursor-pointer select-none transition-colors ${
+                      isOpen ? "bg-accent/70" : "bg-transparent hover:bg-muted/70"
+                    }`}
                   >
                     <div className="space-y-1.5 min-w-0 flex-1 text-start">
                       <div className="flex items-center gap-2">
-                        <span className="inline-flex items-center justify-center size-6 rounded-md bg-white/20 text-white text-[11px] font-black shrink-0">
+                        <span
+                          className={`inline-flex items-center justify-center size-7 rounded-lg text-[11px] font-black shrink-0 ${
+                            isOpen
+                              ? "bg-primary text-primary-foreground"
+                              : "border border-border text-muted-foreground"
+                          }`}
+                        >
                           {lecture.number || lecIdx + 1}
                         </span>
-                        <h3 className="text-sm sm:text-base md:text-lg font-black text-white leading-snug truncate">
+                        <h3 className="text-sm sm:text-base md:text-lg font-bold text-foreground leading-snug truncate">
                           {lecture.title}
                         </h3>
                       </div>
 
                       {lecture.summary ? (
-                        <p className="text-xs sm:text-sm text-sky-100 font-medium line-clamp-1">
+                        <p className="text-xs sm:text-sm text-muted-foreground line-clamp-1">
                           {lecture.summary}
                         </p>
                       ) : lecture.topics && lecture.topics.length > 0 ? (
-                        <p className="text-xs sm:text-sm text-sky-100 font-medium line-clamp-1">
+                        <p className="text-xs sm:text-sm text-muted-foreground line-clamp-1">
                           {lecture.topics.map((t) => t.title).join(" ، ")}
                         </p>
                       ) : null}
-
-                      <div className="pt-0.5">
-                        <span className="inline-block text-[10px] sm:text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-white/20 text-white backdrop-blur-xs">
-                          ...عرض باقي التفاصيل
-                        </span>
-                      </div>
                     </div>
 
                     <div className="shrink-0 flex items-center gap-2">
@@ -911,8 +810,8 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                         }}
                         className={`px-2.5 py-1 rounded-xl text-xs font-bold flex items-center gap-1 transition-all cursor-pointer ${
                           courseProgress.completedLectureIds.includes(lecture.id)
-                            ? "bg-emerald-500 text-white shadow-xs"
-                            : "bg-white/15 text-white/90 hover:bg-white/25"
+                            ? "bg-primary text-primary-foreground"
+                            : "border border-border text-muted-foreground hover:bg-muted"
                         }`}
                         title={
                           courseProgress.completedLectureIds.includes(lecture.id)
@@ -934,8 +833,8 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                       </button>
 
                       <div
-                        className={`size-9 sm:size-10 rounded-full bg-white/25 text-white flex items-center justify-center transition-transform duration-200 ${
-                          isOpen ? "rotate-180 bg-white/35" : ""
+                        className={`size-9 sm:size-10 rounded-full bg-muted text-muted-foreground flex items-center justify-center transition-transform duration-200 ${
+                          isOpen ? "rotate-180 bg-accent text-accent-foreground" : ""
                         }`}
                       >
                         <ChevronDown className="size-5 stroke-[2.5]" />
@@ -945,21 +844,20 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
 
                   {/* Lecture Content (Sub-sections: NOT open all together!) */}
                   {isOpen && (
-                    <div className="p-3 sm:p-4 space-y-3 bg-[#060b14]/95 border-t border-slate-800/80 animate-in slide-in-from-top-1 duration-150">
+                    <div className="p-3 sm:p-4 space-y-3 bg-muted/40 border-t border-border animate-in slide-in-from-top-1 duration-150">
                       {/* Sub-item 0: شباتر ووحدات المحاضرة الفرعية */}
                       {lecture.subChapters && lecture.subChapters.length > 0 && (
                         <div className="space-y-2">
                           <div
                             onClick={() => toggleSection(lecture.id, "subchapters")}
-                            className="bg-[#0b1428] hover:bg-[#101b38] border border-sky-500/50 rounded-xl px-3 sm:px-4 py-2.5 sm:py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none transition-colors"
+                            className="bg-muted/50 hover:bg-muted border border-border rounded-xl px-3 sm:px-4 py-2.5 sm:py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none transition-colors"
                           >
                             <div className="flex items-center gap-2 min-w-0 flex-1">
-                              <Layers className="size-4 text-sky-400 shrink-0" />
-                              <span className="text-xs sm:text-sm font-bold text-sky-400 truncate">
+                              <span className="text-xs sm:text-sm font-bold text-foreground truncate">
                                 شباتر وأقسام المحاضرة ({lecture.subChapters.length})
                               </span>
                             </div>
-                            <div className="flex items-center gap-1.5 text-xs font-bold text-sky-400 shrink-0">
+                            <div className="flex items-center gap-1.5 text-xs font-bold text-muted-foreground shrink-0">
                               <span>{isSectionOpen(lecture.id, "subchapters") ? "إخفاء" : "عرض"}</span>
                               <ChevronDown
                                 className={`size-4 transition-transform duration-200 ${
@@ -980,7 +878,7 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                                     <div className="flex items-start justify-between gap-2">
                                       <div className="space-y-0.5 min-w-0 flex-1">
                                         <div className="flex items-center gap-2">
-                                          <span className="size-5 rounded-md bg-sky-500/20 text-sky-400 text-[10px] font-black flex items-center justify-center shrink-0">
+                                          <span className="size-5 rounded-md bg-primary/10 text-primary text-[10px] font-black flex items-center justify-center shrink-0">
                                             {sub.order || sIdx + 1}
                                           </span>
                                           <h4 className="text-xs sm:text-sm font-bold text-foreground truncate">
@@ -1009,7 +907,7 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                                               toggleSection(lecture.id, "video")
                                             }
                                           }}
-                                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 text-xs font-bold transition-all cursor-pointer"
+                                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-success/10 hover:bg-success/15 text-success border border-success/30 text-xs font-bold transition-all cursor-pointer"
                                         >
                                           <Play className="size-3" />
                                           <span>فيديو الشرح</span>
@@ -1021,7 +919,7 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                                           href={sub.pdfUrl}
                                           target="_blank"
                                           rel="noopener noreferrer"
-                                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-400 border border-amber-500/30 text-xs font-bold transition-all"
+                                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-warning/10 hover:bg-warning/15 text-warning-foreground border border-warning/30 text-xs font-bold transition-all"
                                         >
                                           <FileText className="size-3" />
                                           <span>{sub.pdfName || "سلايدات الشابتر (PDF)"}</span>
@@ -1035,12 +933,15 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                                           onClick={() =>
                                             handleStartQuizSession(
                                               { id: sub.id, title: `${lecture.title} - ${sub.title}` },
-                                              sub.quiz!
+                                              sub.quiz!,
+                                              {
+                                                quizId: `sub-${sub.id}`,
+                                                quizTitle: sub.title,
+                                              }
                                             )
                                           }
                                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/15 hover:bg-primary/25 text-primary border border-primary/30 text-xs font-bold transition-all cursor-pointer"
                                         >
-                                          <HelpCircle className="size-3" />
                                           <span>كويز الشابتر ({sub.quiz.length} أسئلة)</span>
                                         </button>
                                       )}
@@ -1058,18 +959,17 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                           {/* Section Header Bar */}
                           <div
                             onClick={() => toggleSection(lecture.id, "video")}
-                            className="bg-[#061510] hover:bg-[#081e16] border border-emerald-500/50 rounded-xl px-3 sm:px-4 py-2.5 sm:py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none transition-colors"
+                            className="bg-muted/50 hover:bg-muted border border-border rounded-xl px-3 sm:px-4 py-2.5 sm:py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none transition-colors"
                           >
                             <div className="flex items-center gap-2 min-w-0 flex-1">
-                              <Video className="size-4 text-emerald-400 shrink-0" />
-                              <span className="text-xs sm:text-sm font-bold text-emerald-400 truncate">
+                              <span className="text-xs sm:text-sm font-bold text-foreground truncate">
                                 الشرح
                               </span>
-                              <span className="text-[10px] sm:text-xs font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 shrink-0">
+                              <span className="text-[10px] sm:text-xs font-mono font-bold px-1.5 py-0.5 rounded bg-primary/10 text-primary shrink-0">
                                 {videos.length}
                               </span>
                             </div>
-                            <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-400 shrink-0">
+                            <div className="flex items-center gap-1.5 text-xs font-bold text-muted-foreground shrink-0">
                               <span>{isSectionOpen(lecture.id, "video") ? "إخفاء" : "عرض"}</span>
                               <ChevronDown
                                 className={`size-4 transition-transform duration-200 ${
@@ -1123,11 +1023,11 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                                         controlsList="nodownload"
                                       />
                                     ) : (
-                                      <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center space-y-3 bg-gradient-to-br from-slate-950 via-slate-900 to-black text-white">
-                                        <Video className="size-10 text-sky-400" />
+                                      <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center space-y-3 bg-register-surface text-register-text">
+                                        <Video className="size-10 text-register-blue" />
                                         <div className="space-y-1 max-w-sm">
                                           <h5 className="text-xs sm:text-sm font-bold">{activeVidObj?.title || lecture.title}</h5>
-                                          <p className="text-[11px] text-slate-400">
+                                          <p className="text-[11px] text-muted-foreground">
                                             لم نتمكن من تضمين مشغل الفيديو مباشرة داخل الصفحة.
                                           </p>
                                         </div>
@@ -1135,7 +1035,7 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                                           href={activeVidUrl}
                                           target="_blank"
                                           rel="noopener noreferrer"
-                                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold transition-all shadow-md"
+                                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold transition-all shadow-md"
                                         >
                                           <span>مشاهدة الفيديو على الرابط المباشر</span>
                                           <ExternalLink className="size-3.5" />
@@ -1145,9 +1045,9 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                                   </div>
 
                                   {/* In-App Consumable Lesson Content / Fallback Viewer */}
-                                  <div className="p-3.5 sm:p-4 bg-[#081224] border-t border-sky-500/25 space-y-2 text-start">
+                                  <div className="p-3.5 sm:p-4 bg-muted/40 border-t border-border space-y-2 text-start">
                                     <div className="flex items-center justify-between gap-2 flex-wrap">
-                                      <div className="flex items-center gap-1.5 text-xs font-bold text-sky-400">
+                                      <div className="flex items-center gap-1.5 text-xs font-bold text-accent-foreground">
                                         <FileText className="size-3.5" />
                                         <span>شرح وتلخيص المحاضرة (محتوى الدرس التفاعلي)</span>
                                       </div>
@@ -1156,14 +1056,14 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                                           href={activeVidUrl}
                                           target="_blank"
                                           rel="noopener noreferrer"
-                                          className="text-[11px] font-bold text-sky-300 hover:text-white bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/30 px-2.5 py-1 rounded-lg transition-colors flex items-center gap-1"
+                                          className="text-[11px] font-bold text-accent-foreground hover:text-foreground bg-accent/60 hover:bg-accent border border-border px-2.5 py-1 rounded-lg transition-colors flex items-center gap-1"
                                         >
                                           <span>مشاهدة على YouTube</span>
                                           <ExternalLink className="size-3" />
                                         </a>
                                       )}
                                     </div>
-                                    <p className="text-xs text-slate-300 leading-relaxed">
+                                    <p className="text-xs text-muted-foreground leading-relaxed">
                                       {lecture.summary || "محتوى وشرح هذه المحاضرة متاح بالكامل ومطابق لمقرر كلية الحاسبات والمعلومات."}
                                     </p>
                                     {lecture.topics && lecture.topics.length > 0 && (
@@ -1171,7 +1071,7 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                                         {lecture.topics.map((t, idx) => (
                                           <span
                                             key={idx}
-                                            className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-800 text-slate-200 border border-slate-700/60"
+                                            className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-muted text-foreground border border-border"
                                           >
                                             • {t.title}
                                           </span>
@@ -1194,15 +1094,15 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                                       }
                                       className={`group px-4 py-3 sm:py-3.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
                                         isActive
-                                          ? "bg-[#0d1d3a] border-sky-500 ring-1 ring-sky-500/40 shadow-md"
-                                          : "bg-[#091122] hover:bg-[#0e1c36] border-slate-800/90 hover:border-sky-500/50"
+                                          ? "bg-primary/10 border-primary ring-1 ring-primary/30 shadow-md"
+                                          : "bg-card hover:bg-muted border-border hover:border-primary/40"
                                       }`}
                                     >
                                       {/* Title on the right (RTL) */}
                                       <div className="flex items-center gap-2.5 min-w-0 flex-1 text-start">
                                         <h6
                                           className={`text-xs sm:text-sm font-semibold truncate transition-colors ${
-                                            isActive ? "text-sky-300 font-bold" : "text-slate-100 group-hover:text-sky-200"
+                                            isActive ? "text-primary font-bold" : "text-foreground group-hover:text-primary"
                                           }`}
                                         >
                                           {v.title || `فيديو ${vIdx + 1}`}
@@ -1214,8 +1114,8 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                                         <div
                                           className={`size-8 rounded-full flex items-center justify-center transition-all ${
                                             isActive
-                                              ? "bg-sky-500 text-white shadow-lg shadow-sky-500/50 scale-105"
-                                              : "bg-sky-500/20 text-sky-400 group-hover:bg-sky-500 group-hover:text-white"
+                                              ? "bg-primary text-primary-foreground shadow-md scale-105"
+                                              : "bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground"
                                           }`}
                                         >
                                           <Play className="size-3.5 fill-current ms-0.5" />
@@ -1226,7 +1126,7 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                                             target="_blank"
                                             rel="noopener noreferrer"
                                             onClick={(e) => e.stopPropagation()}
-                                            className="size-7 rounded-lg bg-slate-800/60 hover:bg-sky-500/20 text-slate-400 hover:text-sky-300 flex items-center justify-center transition-colors"
+                                            className="size-7 rounded-lg bg-muted hover:bg-primary/10 text-muted-foreground hover:text-primary border border-border flex items-center justify-center transition-colors"
                                             title="مشاهدة على YouTube في نافذة جديدة"
                                           >
                                             <ExternalLink className="size-3" />
@@ -1242,27 +1142,27 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                         </div>
                       )}
 
-                      {/* Sub-item 2: التطبيق التفاعلي (Interactive Quiz) */}
-                      {quizQuestions.length > 0 && (
+                      {/* Lecture quizzes */}
+                      {lectureQuizzes.length > 0 && (
                         <div className="space-y-2">
-                          {/* Section Header Bar */}
-                          <div
+                          <button
+                            type="button"
                             onClick={() => toggleSection(lecture.id, "quiz")}
-                            className="bg-[#061510] hover:bg-[#081e16] border border-emerald-500/50 rounded-xl px-3 sm:px-4 py-2.5 sm:py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none transition-colors"
+                            aria-expanded={isSectionOpen(lecture.id, "quiz")}
+                            className="w-full bg-muted/30 hover:bg-muted/50 border border-border rounded-xl px-3 sm:px-4 py-2.5 sm:py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none transition-colors"
                           >
                             <div className="flex items-center gap-2 min-w-0 flex-1">
-                              <HelpCircle className="size-4 text-emerald-400 shrink-0" />
-                              <span className="text-xs sm:text-sm font-bold text-emerald-400 truncate">
-                                الاختبار التفاعلي والمفاهيم
+                              <span className="text-xs sm:text-sm font-bold text-foreground truncate">
+                                اختبارات المحاضرة
                               </span>
-                              <span className="text-[10px] sm:text-xs font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 shrink-0">
-                                {quizQuestions.length}
+                              <span className="text-[10px] sm:text-xs font-bold px-1.5 py-0.5 rounded bg-primary/10 text-primary shrink-0">
+                                {lectureQuizzes.length} اختبارات
                               </span>
                             </div>
-                            <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-400 shrink-0">
-                              {isSubmitted && (
-                                <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300">
-                                  {correctCount}/{quizQuestions.length} ({Math.round((correctCount / quizQuestions.length) * 100)}%)
+                            <div className="flex items-center gap-1.5 text-xs font-bold text-muted-foreground shrink-0">
+                              {submittedQuizCount > 0 && (
+                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-primary/10 text-primary">
+                                  {submittedQuizCount} مكتمل
                                 </span>
                               )}
                               <div className="flex items-center gap-1">
@@ -1274,68 +1174,91 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                                 />
                               </div>
                             </div>
-                          </div>
+                          </button>
 
-                          {/* Section Content - Clean Interactive Launcher Card */}
                           {isSectionOpen(lecture.id, "quiz") && (
-                            <div className="p-3.5 sm:p-6 rounded-xl border border-emerald-500/30 bg-gradient-to-b from-[#061814] to-[#040e0c] space-y-4 animate-in fade-in-50 duration-150">
-                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                                <div className="space-y-1 text-start">
-                                  <div className="flex items-center gap-2">
-                                    <span className="text-[10px] font-black px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 uppercase tracking-wider font-mono">
-                                      Interactive Assessment
-                                    </span>
-                                    <span className="text-xs text-muted-foreground font-mono">
-                                      {quizQuestions.length} Questions
-                                    </span>
-                                  </div>
-                                  <h4 className="text-sm sm:text-base font-bold text-foreground">
-                                    اختبار تقييمي شامل لمحتوى المحاضرة
-                                  </h4>
-                                  <p className="text-xs text-muted-foreground leading-relaxed">
-                                    تجربة تفاعلية مخصصة بأسئلة أكاديمية باللغة الإنجليزية ورصد فوري للدرجة مع تفسير علمي لكل سؤال.
-                                  </p>
-                                </div>
+                            <div className="space-y-3 animate-in fade-in-50 duration-150">
+                              {lectureQuizzes.map((quiz) => {
+                                const sessionId = getQuizSessionId(lecture.id, quiz.id)
+                                const questions = scopeQuizQuestions(sessionId, quiz.questions)
+                                const answers = quizAnswers[sessionId] || {}
+                                const isSubmitted = !!quizSubmitted[sessionId]
+                                const correctCount = isSubmitted
+                                  ? questions.filter((question) => answers[question.id] === question.correctIndex).length
+                                  : 0
+                                const score = questions.length
+                                  ? Math.round((correctCount / questions.length) * 100)
+                                  : 0
 
-                                <div className="w-full sm:w-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                                  {isSubmitted ? (
-                                    <>
-                                      <Button
-                                        onClick={() => handleReviewQuizSession(lecture, quizQuestions)}
-                                        className="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs h-10 px-4 rounded-xl gap-1.5 cursor-pointer shadow-md"
-                                      >
-                                        <Award className="size-4 shrink-0" />
-                                        <span>عرض النتيجة ومراجعة الحل</span>
-                                      </Button>
-                                      <Button
-                                        variant="outline"
-                                        onClick={() => {
-                                          handleResetQuiz(lecture.id)
-                                          handleStartQuizSession(lecture, quizQuestions)
-                                        }}
-                                        className="w-full sm:w-auto text-xs font-bold h-10 px-3 rounded-xl border-slate-700 hover:bg-slate-800 text-slate-200 cursor-pointer gap-1.5"
-                                      >
-                                        <RotateCcw className="size-3.5 shrink-0" />
-                                        <span>إعادة الاختبار</span>
-                                      </Button>
-                                    </>
-                                  ) : (
-                                    <Button
-                                      onClick={() => handleStartQuizSession(lecture, quizQuestions)}
-                                      className="w-full sm:w-auto btn-primary-glow font-bold text-xs sm:text-sm h-11 px-6 rounded-xl cursor-pointer shadow-xl shadow-primary/20"
-                                    >
-                                      <span>بدء الاختبار الآن</span>
-                                    </Button>
-                                  )}
-                                </div>
-                              </div>
+                                return (
+                                  <article
+                                    key={quiz.id}
+                                    className="rounded-xl border border-border bg-card p-4 sm:p-5 space-y-3"
+                                  >
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                      <div className="space-y-1 text-start">
+                                        <h4 className="text-sm sm:text-base font-bold text-foreground">
+                                          {quiz.title}
+                                        </h4>
+                                        <p className="text-xs text-muted-foreground">
+                                          {questions.length} سؤال
+                                        </p>
+                                      </div>
+                                      <div className="flex flex-col sm:flex-row gap-2">
+                                        {isSubmitted ? (
+                                          <>
+                                            <Button
+                                              onClick={() => handleReviewQuizSession(lecture, quiz)}
+                                              variant="outline"
+                                              className="h-10 gap-1.5 text-xs font-bold"
+                                            >
+                                              <Award className="size-4" />
+                                              <span>مراجعة النتيجة</span>
+                                            </Button>
+                                            <Button
+                                              onClick={() => {
+                                                handleResetQuiz(sessionId)
+                                                handleStartQuizSession(lecture, quiz.questions, {
+                                                  quizId: quiz.id,
+                                                  quizTitle: quiz.title,
+                                                })
+                                              }}
+                                              variant="outline"
+                                              className="h-10 gap-1.5 text-xs font-bold"
+                                            >
+                                              <RotateCcw className="size-3.5" />
+                                              <span>إعادة الاختبار</span>
+                                            </Button>
+                                          </>
+                                        ) : (
+                                          <Button
+                                            onClick={() =>
+                                              handleStartQuizSession(lecture, quiz.questions, {
+                                                quizId: quiz.id,
+                                                quizTitle: quiz.title,
+                                              })
+                                            }
+                                            className="h-10 gap-1.5 text-xs font-bold"
+                                          >
+                                            بدء الاختبار
+                                          </Button>
+                                        )}
+                                      </div>
+                                    </div>
 
-                              {isSubmitted && (
-                                <div className="pt-3 border-t border-emerald-500/20 flex items-center justify-between text-xs text-emerald-300/90 font-medium">
-                                  <span>النتيجة المسجلة: <strong className="text-emerald-200 font-bold">{correctCount} من {quizQuestions.length}</strong> إجابات صحيحة</span>
-                                  <span className="font-mono font-bold text-emerald-400">{Math.round((correctCount / quizQuestions.length) * 100)}%</span>
-                                </div>
-                              )}
+                                    {isSubmitted && (
+                                      <div className="flex items-center justify-between border-t border-border pt-3 text-xs">
+                                        <span className="text-muted-foreground">
+                                          النتيجة: {correctCount} من {questions.length}
+                                        </span>
+                                        <span className="font-mono font-bold text-primary">
+                                          {score}%
+                                        </span>
+                                      </div>
+                                    )}
+                                  </article>
+                                )
+                              })}
                             </div>
                           )}
                         </div>
@@ -1348,15 +1271,14 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                           {/* Section Header Bar */}
                           <div
                             onClick={() => toggleSection(lecture.id, "notes")}
-                            className="bg-[#061510] hover:bg-[#081e16] border border-emerald-500/50 rounded-xl px-3 sm:px-4 py-2.5 sm:py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none transition-colors"
+                            className="bg-muted/50 hover:bg-muted border border-border rounded-xl px-3 sm:px-4 py-2.5 sm:py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none transition-colors"
                           >
                             <div className="flex items-center gap-2 min-w-0 flex-1">
-                              <BookOpen className="size-4 text-emerald-400 shrink-0" />
-                              <span className="text-xs sm:text-sm font-bold text-emerald-400 truncate">
+                              <span className="text-xs sm:text-sm font-bold text-foreground truncate">
                                 ما ورد في امتحانات سابقة ونقاط التركيز
                               </span>
                             </div>
-                            <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-400 shrink-0">
+                            <div className="flex items-center gap-1.5 text-xs font-bold text-muted-foreground shrink-0">
                               <span>{isSectionOpen(lecture.id, "notes") ? "إخفاء" : "عرض"}</span>
                               <ChevronDown
                                 className={`size-4 transition-transform duration-200 ${
@@ -1367,18 +1289,17 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                           </div>
 
                           {isSectionOpen(lecture.id, "notes") && (
-                            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 sm:p-4 space-y-2.5 text-start animate-in fade-in-50 duration-150">
-                              <div className="flex items-center gap-1.5 text-amber-400 font-bold text-xs">
-                                <BookmarkCheck className="size-3.5 shrink-0" />
+                            <div className="rounded-xl border border-warning/30 bg-warning/10 p-3.5 sm:p-4 space-y-2.5 text-start animate-in fade-in-50 duration-150">
+                              <div className="flex items-center gap-1.5 text-warning-foreground font-bold text-xs">
                                 <span>توجيهات ونقاط تركيز الدكتور في الامتحانات السابقة:</span>
                               </div>
                               <div className="space-y-2 ps-2 sm:ps-4">
                                 {doctorNotes.map((dn, dnIdx) => (
                                   <div
                                     key={dnIdx}
-                                    className="text-xs text-slate-200 font-medium leading-relaxed bg-black/30 p-2.5 rounded-lg border border-amber-500/20"
+                                    className="text-xs text-foreground font-medium leading-relaxed bg-card p-2.5 rounded-lg border border-warning/20"
                                   >
-                                    <strong className="text-amber-400 block sm:inline">• {dn.title}: </strong>
+                                    <strong className="text-warning-foreground block sm:inline">• {dn.title}: </strong>
                                     <span>{dn.note}</span>
                                   </div>
                                 ))}
@@ -1394,18 +1315,17 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                           {/* Section Header Bar */}
                           <div
                             onClick={() => toggleSection(lecture.id, "pdf")}
-                            className="bg-[#061510] hover:bg-[#081e16] border border-emerald-500/50 rounded-xl px-3 sm:px-4 py-2.5 sm:py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none transition-colors"
+                            className="bg-muted/50 hover:bg-muted border border-border rounded-xl px-3 sm:px-4 py-2.5 sm:py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none transition-colors"
                           >
                             <div className="flex items-center gap-2 min-w-0 flex-1">
-                              <FileText className="size-4 text-emerald-400 shrink-0" />
-                              <span className="text-xs sm:text-sm font-bold text-emerald-400 truncate">
+                              <span className="text-xs sm:text-sm font-bold text-foreground truncate">
                                 سلايدات ومذكرات الـ PDF
                               </span>
-                              <span className="text-[10px] sm:text-xs font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 shrink-0">
+                              <span className="text-[10px] sm:text-xs font-mono font-bold px-1.5 py-0.5 rounded bg-primary/10 text-primary shrink-0">
                                 {pdfs.length}
                               </span>
                             </div>
-                            <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-400 shrink-0">
+                            <div className="flex items-center gap-1.5 text-xs font-bold text-muted-foreground shrink-0">
                               <span>{isSectionOpen(lecture.id, "pdf") ? "إخفاء" : "عرض"}</span>
                               <ChevronDown
                                 className={`size-4 transition-transform duration-200 ${
@@ -1416,34 +1336,34 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                           </div>
 
                           {isSectionOpen(lecture.id, "pdf") && (
-                            <div className="p-3 sm:p-4 rounded-xl border border-slate-800/80 bg-[#091122] space-y-2.5 animate-in fade-in-50 duration-150">
+                            <div className="p-3 sm:p-4 rounded-xl border border-border bg-muted/40 space-y-2.5 animate-in fade-in-50 duration-150">
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                 {pdfs.map((pdf, pIdx) => {
                                   const isOneDrive = isOneDriveUrl(pdf.url)
                                   return (
                                     <div
                                       key={pdf.id || pIdx}
-                                      className="p-3 rounded-xl border border-slate-800 bg-[#0d162a] hover:border-amber-500/50 transition-all flex flex-col justify-between gap-2 shadow-xs"
+                                      className="p-3 rounded-xl border border-border bg-card hover:border-warning/50 transition-all flex flex-col justify-between gap-2"
                                     >
                                       <div className="flex items-start gap-2.5 min-w-0">
-                                        <div className="size-8 rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+                                        <div className="size-8 rounded-lg bg-warning/10 text-warning-foreground flex items-center justify-center shrink-0 mt-0.5">
                                           {isOneDrive ? (
-                                            <Cloud className="size-4 text-sky-400" />
+                                            <Cloud className="size-4 text-accent-foreground" />
                                           ) : (
                                             <FileText className="size-4" />
                                           )}
                                         </div>
                                         <div className="space-y-0.5 min-w-0 flex-1 text-start">
-                                          <div className="text-xs font-bold text-slate-100 truncate">
+                                          <div className="text-xs font-bold text-foreground truncate">
                                             {pdf.title}
                                           </div>
                                           <div className="flex items-center gap-1.5 flex-wrap">
                                             {isOneDrive ? (
-                                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">
+                                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-accent/70 text-accent-foreground border border-border">
                                                 Microsoft OneDrive
                                               </span>
                                             ) : (
-                                              <span className="text-[10px] text-slate-400 font-mono">
+                                              <span className="text-[10px] text-muted-foreground font-mono">
                                                 {pdf.size || "ملف PDF"}
                                               </span>
                                             )}
@@ -1451,12 +1371,12 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                                         </div>
                                       </div>
 
-                                      <div className="pt-2 border-t border-slate-800 flex items-center justify-between gap-2">
+                                      <div className="pt-2 border-t border-border flex items-center justify-between gap-2">
                                         <a
                                           href={pdf.url}
                                           target="_blank"
                                           rel="noopener noreferrer"
-                                          className="flex-1 inline-flex items-center justify-center gap-1 text-[11px] font-bold h-8 rounded-lg bg-slate-800 hover:bg-amber-500 hover:text-white transition-colors text-slate-200"
+                                          className="flex-1 inline-flex items-center justify-center gap-1 text-[11px] font-bold h-8 rounded-lg bg-muted hover:bg-warning hover:text-warning-foreground transition-colors text-foreground"
                                         >
                                           <span>{isOneDrive ? "فتح في OneDrive" : "فتح في نافذة جديدة"}</span>
                                           <ExternalLink className="size-3" />
@@ -1467,7 +1387,7 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                                           download
                                           target="_blank"
                                           rel="noopener noreferrer"
-                                          className="size-8 rounded-lg bg-amber-500/15 text-amber-400 hover:bg-amber-500 hover:text-white flex items-center justify-center transition-colors shrink-0"
+                                          className="size-8 rounded-lg bg-warning/10 text-warning-foreground hover:bg-warning hover:text-warning-foreground flex items-center justify-center transition-colors shrink-0"
                                           title="تنزيل الملف المباشر"
                                         >
                                           <Download className="size-3.5" />
@@ -1488,18 +1408,17 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                           {/* Section Header Bar */}
                           <div
                             onClick={() => toggleSection(lecture.id, "roadmap")}
-                            className="bg-[#061510] hover:bg-[#081e16] border border-emerald-500/50 rounded-xl px-3 sm:px-4 py-2.5 sm:py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none transition-colors"
+                            className="bg-muted/50 hover:bg-muted border border-border rounded-xl px-3 sm:px-4 py-2.5 sm:py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none transition-colors"
                           >
                             <div className="flex items-center gap-2 min-w-0 flex-1">
-                              <Workflow className="size-4 text-emerald-400 shrink-0" />
-                              <span className="text-xs sm:text-sm font-bold text-emerald-400 truncate">
+                              <span className="text-xs sm:text-sm font-bold text-foreground truncate">
                                 الخرائط الذهنية والمخططات
                               </span>
-                              <span className="text-[10px] sm:text-xs font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 shrink-0">
+                              <span className="text-[10px] sm:text-xs font-mono font-bold px-1.5 py-0.5 rounded bg-primary/10 text-primary shrink-0">
                                 {roadmaps.length}
                               </span>
                             </div>
-                            <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-400 shrink-0">
+                            <div className="flex items-center gap-1.5 text-xs font-bold text-muted-foreground shrink-0">
                               <span>{isSectionOpen(lecture.id, "roadmap") ? "إخفاء" : "عرض"}</span>
                               <ChevronDown
                                 className={`size-4 transition-transform duration-200 ${
@@ -1510,29 +1429,29 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                           </div>
 
                           {isSectionOpen(lecture.id, "roadmap") && (
-                            <div className="p-3 sm:p-4 rounded-xl border border-slate-800/80 bg-[#091122] space-y-3 animate-in fade-in-50 duration-150">
+                            <div className="p-3 sm:p-4 rounded-xl border border-border bg-muted/40 space-y-3 animate-in fade-in-50 duration-150">
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 {roadmaps.map((map) => {
                                   const isOneDriveImg = isOneDriveUrl(map.imageUrl)
                                   return (
                                     <div
                                       key={map.id}
-                                      className="rounded-xl border border-slate-800 bg-[#0d162a] overflow-hidden hover:border-cyan-500/60 transition-all group"
+                                      className="rounded-xl border border-border bg-card overflow-hidden hover:border-primary/50 transition-all group"
                                     >
                                       {isOneDriveImg ? (
-                                        <div className="p-4 sm:p-5 text-center space-y-3 bg-[#0d162a]">
-                                          <div className="size-11 rounded-2xl bg-sky-500/10 text-sky-400 flex items-center justify-center mx-auto border border-sky-500/20">
-                                            <Cloud className="size-6 text-sky-400" />
+                                        <div className="p-4 sm:p-5 text-center space-y-3 bg-card">
+                                          <div className="size-11 rounded-2xl bg-accent/60 text-accent-foreground flex items-center justify-center mx-auto border border-border">
+                                            <Cloud className="size-6 text-accent-foreground" />
                                           </div>
                                           <div className="space-y-0.5">
-                                            <h6 className="text-xs sm:text-sm font-bold text-slate-100 truncate">{map.title}</h6>
+                                            <h6 className="text-xs sm:text-sm font-bold text-foreground truncate">{map.title}</h6>
                                             <p className="text-[10px] text-muted-foreground">خريطة ومخطط ذهني مستضاف على OneDrive</p>
                                           </div>
                                           <a
                                             href={map.imageUrl}
                                             target="_blank"
                                             rel="noopener noreferrer"
-                                            className="w-full inline-flex items-center justify-center gap-1.5 text-xs font-bold h-9 px-4 rounded-xl bg-sky-500/15 hover:bg-sky-500 hover:text-white text-sky-300 transition-colors border border-sky-500/30"
+                                            className="w-full inline-flex items-center justify-center gap-1.5 text-xs font-bold h-9 px-4 rounded-xl bg-accent/60 hover:bg-accent text-accent-foreground transition-colors border border-border"
                                           >
                                             <span>فتح الصورة في OneDrive</span>
                                             <ExternalLink className="size-3.5" />
@@ -1541,7 +1460,7 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                                       ) : (
                                         <div
                                           onClick={() => setPreviewRoadmap(map)}
-                                          className="relative aspect-video w-full bg-slate-900 cursor-pointer overflow-hidden"
+                                          className="relative aspect-video w-full bg-muted cursor-pointer overflow-hidden"
                                         >
                                           {/* eslint-disable-next-line @next/next/no-img-element */}
                                           <img
@@ -1557,7 +1476,7 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                                       )}
                                       {!isOneDriveImg && (
                                         <div className="p-2.5">
-                                          <h5 className="text-xs font-bold text-slate-200 truncate">{map.title}</h5>
+                                          <h5 className="text-xs font-bold text-foreground truncate">{map.title}</h5>
                                         </div>
                                       )}
                                     </div>
@@ -1573,18 +1492,17 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                         <div className="space-y-2">
                           <div
                             onClick={() => toggleSection(lecture.id, "links")}
-                            className="bg-[#061510] hover:bg-[#081e16] border border-emerald-500/50 rounded-xl px-3 sm:px-4 py-2.5 sm:py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none transition-colors"
+                            className="bg-muted/50 hover:bg-muted border border-border rounded-xl px-3 sm:px-4 py-2.5 sm:py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none transition-colors"
                           >
                             <div className="flex items-center gap-2 min-w-0 flex-1">
-                              <ExternalLink className="size-4 text-emerald-400 shrink-0" />
-                              <span className="text-xs sm:text-sm font-bold text-emerald-400 truncate">
+                              <span className="text-xs sm:text-sm font-bold text-foreground truncate">
                                 روابط ومواد إضافية
                               </span>
-                              <span className="text-[10px] sm:text-xs font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 shrink-0">
+                              <span className="text-[10px] sm:text-xs font-mono font-bold px-1.5 py-0.5 rounded bg-primary/10 text-primary shrink-0">
                                 {links.length}
                               </span>
                             </div>
-                            <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-400 shrink-0">
+                            <div className="flex items-center gap-1.5 text-xs font-bold text-muted-foreground shrink-0">
                               <span>{isSectionOpen(lecture.id, "links") ? "إخفاء" : "عرض"}</span>
                               <ChevronDown
                                 className={`size-4 transition-transform duration-200 ${
@@ -1595,17 +1513,17 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                           </div>
 
                           {isSectionOpen(lecture.id, "links") && (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3 sm:p-4 rounded-xl border border-slate-800/80 bg-[#091122] animate-in fade-in-50 duration-150">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3 sm:p-4 rounded-xl border border-border bg-muted/40 animate-in fade-in-50 duration-150">
                               {links.map((link) => (
                                 <a
                                   key={link.id}
                                   href={link.url}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-800 bg-[#0d162a] hover:border-sky-500/50 text-slate-200 transition-colors"
+                                  className="flex items-center justify-between gap-3 p-3 rounded-xl border border-border bg-card hover:border-primary/50 text-foreground transition-colors"
                                 >
                                   <span className="text-xs font-bold truncate">{link.title}</span>
-                                  <ExternalLink className="size-3.5 text-sky-400 shrink-0" />
+                                  <ExternalLink className="size-3.5 text-primary shrink-0" />
                                 </a>
                               ))}
                             </div>
@@ -1618,15 +1536,14 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                         <div className="space-y-2">
                           <div
                             onClick={() => toggleSection(lecture.id, "topics")}
-                            className="bg-[#061510] hover:bg-[#081e16] border border-emerald-500/50 rounded-xl px-4 py-3 sm:py-3.5 flex items-center justify-between cursor-pointer select-none transition-colors"
+                            className="bg-muted/50 hover:bg-muted border border-border rounded-xl px-4 py-3 sm:py-3.5 flex items-center justify-between cursor-pointer select-none transition-colors"
                           >
                             <div className="flex items-center gap-2">
-                              <Layers className="size-4 text-emerald-400" />
-                              <span className="text-sm sm:text-base font-bold text-emerald-400">
+                              <span className="text-sm sm:text-base font-bold text-foreground">
                                 محاور وموضوعات المحاضرة ({lecture.topics.length})
                               </span>
                             </div>
-                            <div className="flex items-center gap-1.5 text-xs sm:text-sm font-bold text-emerald-400">
+                            <div className="flex items-center gap-1.5 text-xs sm:text-sm font-bold text-muted-foreground">
                               <span>{isSectionOpen(lecture.id, "topics") ? "إخفاء" : "عرض"}</span>
                               <ChevronDown
                                 className={`size-4 transition-transform duration-200 ${
@@ -1637,14 +1554,14 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                           </div>
 
                           {isSectionOpen(lecture.id, "topics") && (
-                            <div className="p-3 sm:p-4 rounded-xl border border-slate-800/80 bg-[#091122] space-y-2 animate-in fade-in-50 duration-150">
+                            <div className="p-3 sm:p-4 rounded-xl border border-border bg-muted/40 space-y-2 animate-in fade-in-50 duration-150">
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                 {lecture.topics.map((t, tIdx) => (
                                   <div
                                     key={t.id || tIdx}
-                                    className="p-2.5 rounded-lg border border-slate-800 bg-[#0d162a] flex items-center gap-2 text-xs text-slate-200 text-start"
+                                    className="p-2.5 rounded-lg border border-border bg-card flex items-center gap-2 text-xs text-foreground text-start"
                                   >
-                                    <span className="size-5 rounded-md bg-emerald-500/20 text-emerald-300 text-[10px] font-black flex items-center justify-center shrink-0">
+                                    <span className="size-5 rounded-md bg-primary/10 text-primary text-[10px] font-black flex items-center justify-center shrink-0">
                                       {tIdx + 1}
                                     </span>
                                     <span className="font-medium truncate">{t.title}</span>
@@ -1662,34 +1579,6 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
             })}
           </div>
         )}
-      </div>
-
-      {/* Bottom Exit Banner: Prominent colorful button to exit to semester courses */}
-      <div className="p-6 sm:p-8 rounded-3xl border border-border/80 bg-card/85 backdrop-blur-xl flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-start shadow-md">
-        <div className="space-y-1">
-          <h4 className="text-base sm:text-lg font-black text-foreground">
-            هل ترغب في دراسة مقرر دراسي آخر؟
-          </h4>
-          <p className="text-xs sm:text-sm text-muted-foreground">
-            يمكنك العودة إلى قائمة مواد {semText} أو تصفح كافة الفصول والمقررات.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2.5 flex-wrap justify-center sm:justify-start">
-          <Link
-            href={semesterUrl}
-            className="group inline-flex items-center gap-2.5 px-6 py-3 rounded-2xl text-xs sm:text-sm font-black text-white shadow-lg transition-all duration-300 hover:shadow-2xl hover:scale-105 active:scale-95 cursor-pointer bg-gradient-to-r from-violet-600 via-fuchsia-600 to-pink-500 hover:from-violet-500 hover:via-fuchsia-500 hover:to-pink-400 shrink-0"
-          >
-            <ArrowRight className="size-4.5 stroke-[2.5] rtl:rotate-0 rotate-180 group-hover:-translate-x-1.5 transition-transform" />
-            <span>العودة لمواد {semText}</span>
-          </Link>
-          <Link
-            href="/courses"
-            className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl text-xs sm:text-sm font-bold bg-muted hover:bg-muted/80 text-foreground border border-border transition-colors cursor-pointer"
-          >
-            <span>اختيار فصل دراسي آخر</span>
-          </Link>
-        </div>
       </div>
 
       {/* 4. Roadmap Modal */}

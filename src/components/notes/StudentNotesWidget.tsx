@@ -51,10 +51,10 @@ const COLOR_MAP: Record<string, { border: string; bg: string; badge: string; tex
     text: "text-amber-500",
   },
   purple: {
-    border: "border-purple-500/40",
-    bg: "bg-purple-500/5 dark:bg-purple-500/10",
-    badge: "bg-purple-500/15 text-purple-600 dark:text-purple-400 border-purple-500/30",
-    text: "text-purple-500",
+    border: "border-register-blue/40",
+    bg: "bg-register-blue/5 dark:bg-register-blue/10",
+    badge: "bg-register-blue/15 text-register-blue border-register-blue/30",
+    text: "text-register-blue",
   },
   rose: {
     border: "border-rose-500/40",
@@ -587,7 +587,7 @@ export function StudentNotesWidget({ initialUser = null }: StudentNotesWidgetPro
                               : colorKey === "amber"
                               ? "bg-amber-500"
                               : colorKey === "purple"
-                              ? "bg-purple-500"
+                              ? "bg-register-blue"
                               : "bg-rose-500"
                           } ${isSelected ? "ring-2 ring-primary ring-offset-2 scale-110" : "opacity-70 hover:opacity-100"}`}
                         />

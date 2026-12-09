@@ -45,6 +45,12 @@ export interface QuizQuestion {
   explanation?: string
 }
 
+export interface LectureQuiz {
+  id: string
+  title: string
+  questions: QuizQuestion[]
+}
+
 export interface SubChapterItem {
   id: string
   title: string
@@ -69,9 +75,45 @@ export interface LectureChapter {
   pdfs?: PdfItem[]
   roadmaps?: RoadmapItem[]
   links?: LectureLinkItem[]
+  quizzes?: LectureQuiz[]
   quiz?: QuizQuestion[]
   subChapters?: SubChapterItem[]
   topics: TopicItem[]
+}
+
+export function normalizeLectureQuizzes(
+  lecture: Pick<LectureChapter, "id" | "quiz" | "quizzes">
+): LectureQuiz[] {
+  if (Array.isArray(lecture.quizzes)) {
+    return lecture.quizzes
+  }
+
+  if (Array.isArray(lecture.quiz) && lecture.quiz.length > 0) {
+    return [
+      {
+        id: `${lecture.id}-quiz-1`,
+        title: "اختبار المحاضرة",
+        questions: lecture.quiz,
+      },
+    ]
+  }
+
+  return []
+}
+
+export function countCourseQuestions(lectures: LectureChapter[]): number {
+  return lectures.reduce((total, lecture) => {
+    const lectureQuestions = normalizeLectureQuizzes(lecture).reduce(
+      (count, quiz) => count + quiz.questions.length,
+      0
+    )
+    const subChapterQuestions = lecture.subChapters?.reduce(
+      (count, subChapter) => count + (subChapter.quiz?.length ?? 0),
+      0
+    ) ?? 0
+
+    return total + lectureQuestions + subChapterQuestions
+  }, 0)
 }
 
 export interface Course {

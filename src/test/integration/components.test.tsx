@@ -107,11 +107,16 @@ describe("UI Components (Integration Tests)", () => {
       expect(screen.getByText("ELEC101")).toBeInTheDocument()
     })
 
-    it("should display the colorful exit button linking to semester courses", () => {
+    it("should display the register-styled exit button linking to semester courses", () => {
       render(<CourseStudyView course={mockCourse} isFreeTrial={true} />)
       const exitButtons = screen.getAllByRole("link", { name: /العودة لمواد الترم الأول/i })
       expect(exitButtons.length).toBeGreaterThan(0)
       expect(exitButtons[0]).toHaveAttribute("href", "/courses?semester=1")
+    })
+
+    it("does not show the generated details prompt on lecture rows", () => {
+      render(<CourseStudyView course={mockCourse} isFreeTrial={true} />)
+      expect(screen.queryByText("...عرض باقي التفاصيل")).not.toBeInTheDocument()
     })
 
     it("should render lecture item and allow expanding content", async () => {

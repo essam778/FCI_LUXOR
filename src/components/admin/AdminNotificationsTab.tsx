@@ -67,7 +67,7 @@ export function AdminNotificationsTab({
   const [title, setTitle] = React.useState("")
   const [message, setMessage] = React.useState("")
   const [link, setLink] = React.useState("/courses")
-  const [targetType, setTargetType] = React.useState<"all" | "level" | "user">("all")
+  const [targetType, setTargetType] = React.useState<"all" | "level" | "user" | null>(null)
   const [targetLevel, setTargetLevel] = React.useState<number>(1)
   const [selectedUser, setSelectedUser] = React.useState<AdminMember | null>(null)
   const [notifType, setNotifType] = React.useState<"info" | "warning" | "update" | "success">("info")
@@ -164,7 +164,17 @@ export function AdminNotificationsTab({
     e.preventDefault()
     if (!title.trim() || !message.trim()) return
 
-    if (targetType === "user" && !selectedUser) {
+    const selectedTargetType = targetType
+    if (!selectedTargetType) {
+      alert("يرجى تحديد مستلمي الإشعار أولاً")
+      return
+    }
+
+    if (selectedTargetType === "all" && !window.confirm("سيصل هذا الإشعار إلى جميع الطلاب. هل تريد المتابعة؟")) {
+      return
+    }
+
+    if (selectedTargetType === "user" && !selectedUser) {
       alert("يرجى اختيار الطالب المستهدف قبل الإرسال")
       return
     }
@@ -175,27 +185,29 @@ export function AdminNotificationsTab({
         title,
         message,
         link,
-        target_type: targetType,
-        target_user_id: targetType === "user" ? selectedUser?.id : null,
+        target_type: selectedTargetType,
+        target_user_id: selectedTargetType === "user" ? selectedUser?.id : null,
         target_user_name:
-          targetType === "user"
+          selectedTargetType === "user"
             ? selectedUser?.display_name || selectedUser?.email || "طالب محدد"
             : null,
-        target_level: targetType === "level" ? targetLevel : null,
+        target_level: selectedTargetType === "level" ? targetLevel : null,
         notification_type: notifType,
       })
 
       if (res.success) {
         const targetDesc =
-          targetType === "all"
+          selectedTargetType === "all"
             ? "جميع الطلاب"
-            : targetType === "level"
+            : selectedTargetType === "level"
             ? `طلاب الفرقة ${targetLevel}`
             : `الطالب ${selectedUser?.display_name || selectedUser?.email}`
 
         onStatusMessage(`تم بث الإشعار بنجاح إلى (${targetDesc}) وتثبيته في السجل!`)
         setTitle("")
         setMessage("")
+        setTargetType(null)
+        setSelectedUser(null)
         if (onClearInitialTargetMember) {
           onClearInitialTargetMember()
         }
@@ -606,7 +618,7 @@ export function AdminNotificationsTab({
                 )}
 
                 {targetType === "user" && (
-                  <span className="inline-flex items-center gap-1 text-[9px] font-black px-1.5 py-0.5 rounded-md bg-purple-500/15 text-purple-400 border border-purple-500/25">
+                  <span className="inline-flex items-center gap-1 text-[9px] font-black px-1.5 py-0.5 rounded-md bg-register-blue/15 text-register-blue border border-register-blue/25">
                     <UserCheck className="size-2.5" />
                     <span>خاص للطالب: {selectedUser?.display_name || "محدد"}</span>
                   </span>
@@ -649,7 +661,11 @@ export function AdminNotificationsTab({
             <Button
               type="submit"
               size="sm"
-              disabled={isSending}
+              disabled={
+                isSending ||
+                !targetType ||
+                (targetType === "user" && !selectedUser)
+              }
               className="font-bold text-xs gap-2 px-8 h-10 rounded-xl cursor-pointer shadow-md"
             >
               <Send className={`size-3.5 ${isSending ? "animate-spin" : ""}`} />
@@ -758,7 +774,7 @@ export function AdminNotificationsTab({
 
                       {/* Target Badge */}
                       {isDirectUser ? (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-purple-500/15 text-purple-400 border border-purple-500/25">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-register-blue/15 text-register-blue border border-register-blue/25">
                           <UserCheck className="size-2.5" />
                           <span>طالب محدد: {item.target_user_name || "طالب"}</span>
                         </span>

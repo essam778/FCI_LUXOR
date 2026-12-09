@@ -1,8 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { User as UserIcon } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
+import { DEFAULT_AVATAR_ID, getAvatarOption } from "./avatarOptions"
 
 interface StudentAvatarProps {
   size?: "sm" | "md" | "lg"
@@ -22,7 +22,7 @@ export function StudentAvatar({
   avatarUrl,
 }: StudentAvatarProps) {
   const [avatarImage, setAvatarImage] = React.useState<string | null>(avatarUrl || null)
-  const [avatarEmoji, setAvatarEmoji] = React.useState<string>("🎓")
+  const [avatarSymbol, setAvatarSymbol] = React.useState(DEFAULT_AVATAR_ID)
 
   // Sync when prop changes
   React.useEffect(() => {
@@ -51,9 +51,9 @@ export function StudentAvatar({
       // 1. Check scoped cache for fast paint
       try {
         const scopedImage = localStorage.getItem(`fci_avatar_image_${userId}`)
-        const scopedEmoji = localStorage.getItem(`fci_avatar_emoji_${userId}`)
+        const scopedSymbol = localStorage.getItem(`fci_avatar_icon_${userId}`)
         if (scopedImage) setAvatarImage(scopedImage)
-        if (scopedEmoji) setAvatarEmoji(scopedEmoji)
+        if (getAvatarOption(scopedSymbol)) setAvatarSymbol(scopedSymbol!)
       } catch {
         // ignore
       }
@@ -119,6 +119,7 @@ export function StudentAvatar({
     .trim()
     .slice(0, 2)
     .toUpperCase()
+  const AvatarIcon = getAvatarOption(avatarSymbol)?.Icon
 
   if (avatarImage) {
     return (
@@ -139,12 +140,12 @@ export function StudentAvatar({
     <div
       className={`flex items-center justify-center rounded-2xl bg-primary/10 text-primary border border-primary/20 shadow-xs shrink-0 select-none ${sizeClasses} ${className}`}
     >
-      {initials ? (
+      {avatarSymbol === DEFAULT_AVATAR_ID && initials ? (
         <span className="font-black text-xs sm:text-sm">{initials}</span>
-      ) : avatarEmoji ? (
-        <span>{avatarEmoji}</span>
+      ) : AvatarIcon ? (
+        <AvatarIcon className="size-1/2" aria-hidden="true" />
       ) : (
-        <UserIcon className="size-1/2" />
+        <span className="font-black text-xs sm:text-sm">{initials}</span>
       )}
     </div>
   )

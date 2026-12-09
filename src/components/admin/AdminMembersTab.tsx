@@ -199,7 +199,7 @@ export function AdminMembersTab({
   // Delete Member
   const handleDelete = async (member: AdminMember) => {
     const confirmed = confirm(
-      `⚠️ تحذير: هل أنت متأكد من حذف حساب "${member.display_name || member.email}" نهائياً من قاعدة البيانات؟`
+      `تحذير: هل أنت متأكد من حذف حساب "${member.display_name || member.email}" نهائياً من قاعدة البيانات؟`
     )
     if (!confirmed) return
 
@@ -219,7 +219,7 @@ export function AdminMembersTab({
     <div className="space-y-6">
       {/* Overview Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="p-4 rounded-2xl border border-primary/20 bg-gradient-to-br from-card to-primary/[0.03] space-y-1.5 text-start shadow-xs">
+        <div className="p-4 rounded-xl border border-primary/20 bg-card space-y-1.5 text-start">
           <div className="flex items-center justify-between text-muted-foreground">
             <span className="text-xs font-bold">إجمالي الأعضاء</span>
             <div className="size-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
@@ -232,7 +232,7 @@ export function AdminMembersTab({
           </p>
         </div>
 
-        <div className="p-4 rounded-2xl border border-sky-500/20 bg-gradient-to-br from-card to-sky-500/[0.03] space-y-1.5 text-start shadow-xs">
+        <div className="p-4 rounded-xl border border-register-blue/20 bg-card space-y-1.5 text-start">
           <div className="flex items-center justify-between text-muted-foreground">
             <span className="text-xs font-bold">الطلاب المسجلين</span>
             <div className="size-7 rounded-lg bg-sky-500/10 text-sky-500 flex items-center justify-center">
@@ -245,7 +245,7 @@ export function AdminMembersTab({
           </p>
         </div>
 
-        <div className="p-4 rounded-2xl border border-amber-500/20 bg-gradient-to-br from-card to-amber-500/[0.03] space-y-1.5 text-start shadow-xs">
+        <div className="p-4 rounded-xl border border-register-amber/20 bg-card space-y-1.5 text-start">
           <div className="flex items-center justify-between text-muted-foreground">
             <span className="text-xs font-bold">الإدارة والمشرفين</span>
             <div className="size-7 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center">
@@ -258,7 +258,7 @@ export function AdminMembersTab({
           </p>
         </div>
 
-        <div className="p-4 rounded-2xl border border-emerald-500/20 bg-gradient-to-br from-card to-emerald-500/[0.03] space-y-1.5 text-start shadow-xs">
+        <div className="p-4 rounded-xl border border-success/20 bg-card space-y-1.5 text-start">
           <div className="flex items-center justify-between text-muted-foreground">
             <span className="text-xs font-bold">الحسابات النشطة</span>
             <div className="size-7 rounded-lg bg-emerald-500/10 text-emerald-500 flex items-center justify-center">

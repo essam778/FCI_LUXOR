@@ -1,10 +1,11 @@
 "use client"
 
 import * as React from "react"
+import Image from "next/image"
+import Link from "next/link"
 import { useState, useId } from "react"
-import { Eye, EyeOff } from "lucide-react"
+import { Eye, EyeOff, GraduationCap } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { Typewriter } from "@/components/ui/typewriter"
 import { Label } from "@/components/ui/label"
 
 export interface PasswordInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
@@ -35,7 +36,7 @@ export const PasswordInput = React.forwardRef<HTMLInputElement, PasswordInputPro
           <button
             type="button"
             onClick={togglePasswordVisibility}
-            className="absolute inset-y-0 end-0 flex h-full w-10 items-center justify-center text-muted-foreground/80 transition-colors hover:text-foreground focus-visible:outline-none cursor-pointer"
+            className="absolute inset-y-0 end-0 flex h-full w-11 items-center justify-center text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 cursor-pointer"
             aria-label={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
           >
             {showPassword ? (
@@ -70,7 +71,7 @@ export interface AuthUIProps {
   mode?: "signin" | "signup"
 }
 
-export const defaultSignInContent: AuthContentProps = {
+export const defaultSignInContent: Required<AuthContentProps> = {
   image: {
     src: "https://images.unsplash.com/photo-1517694712202-14dd9538aa97?q=80&w=1600&auto=format&fit=crop",
     alt: "Computer Science Coding & Focus",
@@ -84,7 +85,7 @@ export const defaultSignInContent: AuthContentProps = {
   },
 }
 
-export const defaultSignUpContent: AuthContentProps = {
+export const defaultSignUpContent: Required<AuthContentProps> = {
   image: {
     src: "https://images.unsplash.com/photo-1522071820081-009f0129c71c?q=80&w=1600&auto=format&fit=crop",
     alt: "Modern Collaborative Workspace",
@@ -106,66 +107,74 @@ export function AuthUI({
 }: AuthUIProps) {
   const isSignIn = mode === "signin"
 
-  const finalSignInContent = {
+  const finalSignInContent: Required<AuthContentProps> = {
     image: { ...defaultSignInContent.image, ...signInContent.image },
     quote: { ...defaultSignInContent.quote, ...signInContent.quote },
   }
-  const finalSignUpContent = {
+  const finalSignUpContent: Required<AuthContentProps> = {
     image: { ...defaultSignUpContent.image, ...signUpContent.image },
     quote: { ...defaultSignUpContent.quote, ...signUpContent.quote },
   }
 
   const currentContent = isSignIn ? finalSignInContent : finalSignUpContent
+  const quoteText = Array.isArray(currentContent.quote.text)
+    ? currentContent.quote.text[0]
+    : currentContent.quote.text || ""
 
   return (
-    <div className="w-full min-h-[calc(100vh-4.5rem)] lg:grid lg:grid-cols-12 overflow-hidden">
+    <div className="mx-auto w-full max-w-[1440px] px-3 py-5 sm:px-6 sm:py-8 lg:py-10" dir="rtl">
       <style>{`
         input[type="password"]::-ms-reveal,
         input[type="password"]::-ms-clear {
           display: none;
         }
       `}</style>
+      <div className="grid overflow-hidden rounded-[28px] border-[7px] border-[hsl(var(--auth-frame))] bg-card shadow-2xl lg:min-h-[680px] lg:grid-cols-2">
+        <div className="order-2 flex items-center justify-center bg-card px-5 py-8 sm:px-10 sm:py-10 lg:order-1 lg:px-14 lg:py-12">
+          <div className="w-full max-w-[460px]">
+            <div className="mb-7 flex justify-center">
+              <Link
+                href="/"
+                aria-label="العودة إلى الرئيسية - STUDY++"
+                className="inline-flex items-center gap-2.5 rounded-full border border-border bg-background px-4 py-2 text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span className="flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                  <GraduationCap className="size-[18px]" aria-hidden="true" />
+                </span>
+                <span className="text-sm font-black tracking-tight" dir="ltr">
+                  STUDY<span className="text-primary">++</span>
+                </span>
+              </Link>
+            </div>
+            {children}
+          </div>
+        </div>
 
-      {/* Form Side (7 cols on lg) */}
-      <div className="flex w-full items-center justify-center p-4 sm:p-8 lg:p-12 lg:col-span-7">
-        <div className="w-full max-w-lg">{children}</div>
-      </div>
-
-      {/* Visual / Quote Hero Side (5 cols on lg) */}
-      <div
-        className="hidden lg:relative lg:flex lg:col-span-5 flex-col justify-end p-8 xl:p-12 bg-cover bg-center overflow-hidden border-s border-border/40"
-        style={{
-          backgroundImage: `url(${currentContent.image.src})`,
-        }}
-        key={currentContent.image.src}
-      >
-        {/* Layered dark luxury glass gradients */}
-        <div className="absolute inset-0 bg-gradient-to-t from-background via-background/70 to-background/25 dark:from-background dark:via-background/80 dark:to-background/40 backdrop-blur-[2px]" />
-        <div className="absolute inset-0 bg-primary/10 mix-blend-overlay" />
-
-        {/* Content Box */}
-        <div className="relative z-10 w-full rounded-2xl bg-card/60 dark:bg-card/40 backdrop-blur-xl border border-white/10 dark:border-white/5 p-6 shadow-2xl space-y-4">
-          <div className="flex items-center gap-2">
-            <span className="size-2 rounded-full bg-primary animate-pulse" />
-            <span className="text-[11px] font-bold tracking-wider text-primary uppercase">
-              STUDY<span className="font-black">++</span>
+        <div className="group relative order-1 min-h-[210px] overflow-hidden bg-muted sm:min-h-[250px] lg:order-2 lg:min-h-[680px]">
+          <Image
+            src={currentContent.image.src}
+            alt={currentContent.image.alt}
+            fill
+            priority
+            sizes="(max-width: 1023px) 100vw, 50vw"
+            className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.015]"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-black/5"
+          />
+          <div className="absolute inset-x-0 top-0 p-5 sm:p-8">
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/30 px-3.5 py-2 text-xs font-bold text-white">
+              <GraduationCap className="size-4" aria-hidden="true" />
+              كلية الحاسبات والمعلومات
             </span>
           </div>
-
-          <blockquote className="space-y-2">
-            <p className="text-base sm:text-lg font-bold leading-relaxed text-foreground min-h-[3.5rem]">
-              «
-              <Typewriter
-                key={Array.isArray(currentContent.quote.text) ? currentContent.quote.text[0] : (currentContent.quote.text || "")}
-                text={currentContent.quote.text || ""}
-                speed={50}
-                delay={2500}
-                loop={true}
-              />
-              »
+          <blockquote className="absolute inset-x-0 bottom-0 space-y-2 p-5 sm:p-8">
+            <p className="max-w-xl text-lg font-bold leading-relaxed text-white sm:text-2xl lg:text-3xl">
+              «{quoteText}»
             </p>
-            <cite className="block text-xs font-medium text-muted-foreground not-italic">
-              — {currentContent.quote.author}
+            <cite className="block text-xs font-medium text-white/85 not-italic sm:text-sm">
+              {currentContent.quote.author}
             </cite>
           </blockquote>
         </div>

@@ -56,6 +56,69 @@ export async function fetchCourseProgress(courseId: string): Promise<CourseProgr
   }
 }
 
+export async function fetchStudentLearningSnapshot(): Promise<{
+  progressByCourse: Record<string, CourseProgressRecord>
+  quizScoresByCourse: Record<string, number[]>
+}> {
+  const userId = await getAuthUserId()
+  if (!userId) {
+    return { progressByCourse: {}, quizScoresByCourse: {} }
+  }
+
+  const supabase = await createClient()
+  const db = getDb(supabase)
+  const [progressResult, quizResult] = await Promise.all([
+    db
+      .from("student_analytics")
+      .select("course_id, completed_lecture_ids, passed_quiz_lecture_ids, total_study_seconds, last_studied_at")
+      .eq("user_id", userId),
+    db
+      .from("student_quiz_attempts")
+      .select("course_id, score, attempted_at")
+      .eq("user_id", userId)
+      .order("attempted_at", { ascending: false })
+      .limit(200),
+  ])
+
+  if (progressResult.error) {
+    console.error("[fetchStudentLearningSnapshot analytics]", progressResult.error)
+    throw new Error("تعذر تحميل بيانات تقدم الطالب.")
+  }
+  if (quizResult.error) {
+    console.error("[fetchStudentLearningSnapshot quizzes]", quizResult.error)
+    throw new Error("تعذر تحميل نتائج اختبارات الطالب.")
+  }
+
+  const progressByCourse = Object.fromEntries(
+    (progressResult.data ?? []).map((row: {
+      course_id: string
+      completed_lecture_ids: string[] | null
+      passed_quiz_lecture_ids: string[] | null
+      total_study_seconds: number | string | null
+      last_studied_at: string | null
+    }) => [
+      row.course_id,
+      {
+        courseId: row.course_id,
+        completedLectureIds: row.completed_lecture_ids ?? [],
+        passedQuizLectureIds: row.passed_quiz_lecture_ids ?? [],
+        totalStudySeconds: Number(row.total_study_seconds ?? 0),
+        lastStudiedAt: row.last_studied_at ? new Date(row.last_studied_at).getTime() : 0,
+      },
+    ])
+  ) as Record<string, CourseProgressRecord>
+
+  const quizScoresByCourse: Record<string, number[]> = {}
+  for (const row of (quizResult.data ?? []) as Array<{ course_id: string; score: number | string }>) {
+    const scores = quizScoresByCourse[row.course_id] ?? (quizScoresByCourse[row.course_id] = [])
+    if (scores.length < 20) {
+      scores.push(Number(row.score))
+    }
+  }
+
+  return { progressByCourse, quizScoresByCourse }
+}
+
 export async function upsertCourseProgress(
   courseId: string,
   patch: Partial<Omit<CourseProgressRecord, "courseId">>
@@ -322,6 +385,8 @@ export async function logQuizAttemptToDb(
     course_id: attempt.courseId,
     lecture_id: attempt.lectureId,
     lecture_title: attempt.lectureTitle,
+    quiz_id: attempt.quizId ?? null,
+    quiz_title: attempt.quizTitle ?? null,
     score: attempt.score,
     total_questions: attempt.totalQuestions,
     correct_count: attempt.correctCount,
@@ -357,6 +422,8 @@ export async function fetchCourseQuizAttemptsFromDb(
     courseId: row.course_id,
     lectureId: row.lecture_id,
     lectureTitle: row.lecture_title,
+    quizId: row.quiz_id ?? undefined,
+    quizTitle: row.quiz_title ?? undefined,
     score: Number(row.score),
     totalQuestions: row.total_questions,
     correctCount: row.correct_count,

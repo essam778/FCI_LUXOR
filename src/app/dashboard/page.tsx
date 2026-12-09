@@ -1,12 +1,15 @@
 import { redirect } from "next/navigation"
 import Link from "next/link"
 import { createClient, createAdminClient } from "@/lib/supabase/server"
-import { LayoutDashboard, BookOpen, GraduationCap, ShieldCheck, ArrowLeft } from "lucide-react"
+import { ArrowLeft, BookOpen, CheckSquare, Clock3, GraduationCap, ShieldCheck, TrendingUp } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { EditProfileModal } from "@/components/dashboard/EditProfileModal"
 import { StudentAvatar } from "@/components/dashboard/StudentAvatar"
 import { StudentSubscriptionWidget } from "@/components/dashboard/StudentSubscriptionWidget"
-
+import { getCoursesList } from "@/lib/queries/courses"
+import { fetchStudentLearningSnapshot } from "@/lib/actions/analytics"
+import { summarizeDashboardLearning } from "@/lib/dashboardProgress"
+import { formatDuration } from "@/lib/quizTracker"
 import type { Database } from "@/types/database"
 
 type Profile = Database["public"]["Tables"]["profiles"]["Row"]
@@ -73,6 +76,22 @@ export default async function DashboardPage() {
   // Strict role check: ONLY if profile.role === "admin" in database
   const isAdmin = profile?.role === "admin"
   const latestPaymentReq = paymentReqRes.data
+
+  let learningSummary: ReturnType<typeof summarizeDashboardLearning> | null = null
+  let learningUnavailable = false
+  try {
+    const [allCourses, learningSnapshot] = await Promise.all([
+      getCoursesList(),
+      fetchStudentLearningSnapshot(),
+    ])
+    learningSummary = summarizeDashboardLearning(
+      allCourses.filter((course) => course.level === currentLevel),
+      learningSnapshot
+    )
+  } catch (error) {
+    console.error("[DashboardPage learning summary]", error)
+    learningUnavailable = true
+  }
 
   return (
     <div className="w-full max-w-5xl mx-auto px-3 sm:px-6 py-6 sm:py-12 space-y-6 sm:space-y-8">
@@ -153,35 +172,153 @@ export default async function DashboardPage() {
         </Link>
       </div>
 
-      {/* Overview Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-2xl border border-border bg-card p-5 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted-foreground">الفرقة المسجل بها</span>
-            <GraduationCap className="size-4 text-primary" />
+      <section className="rounded-2xl border border-[#2A3C47] bg-[#0D1923] p-4 sm:p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div className="space-y-1">
+            <h2 className="text-base sm:text-lg font-black text-foreground">
+              مؤشرات التعلم ومستوى الإتقان
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              متابعة مقررات الفرقة {currentLevel} اعتماداً على نشاطك المسجل.
+            </p>
           </div>
-          <div className="text-2xl font-black text-foreground">الفرقة {currentLevel}</div>
-          <p className="text-[11px] text-muted-foreground">يمكنك تعديلها في أي وقت من زر التعديل بالأعلى</p>
+          {learningSummary && (
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#38515B] px-3 py-1.5 text-xs font-bold text-primary">
+              <TrendingUp className="size-3.5" />
+              {learningSummary.mastery.tierName}
+            </span>
+          )}
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-5 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted-foreground">المقررات النشطة</span>
-            <BookOpen className="size-4 text-primary" />
-          </div>
-          <div className="text-2xl font-black text-foreground">8 مقررات</div>
-          <p className="text-[11px] text-muted-foreground">موزعة بين الترم الأول والثاني</p>
-        </div>
+        {learningUnavailable ? (
+          <p role="alert" className="border-t border-[#263743] pt-4 text-sm text-destructive">
+            تعذر تحميل بيانات التقدم الآن. أعد تحميل الصفحة للمحاولة مرة أخرى.
+          </p>
+        ) : learningSummary ? (
+          <>
+            <dl className="grid grid-cols-1 sm:grid-cols-3 border-y border-[#263743] divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-[#263743]">
+              <div className="space-y-2 py-4 sm:pe-5">
+                <dt className="flex items-center justify-between gap-2 text-xs font-bold text-muted-foreground">
+                  <span className="flex items-center gap-2">
+                    <CheckSquare className="size-4 text-primary" />
+                    نسبة إنجاز المنهج
+                  </span>
+                  <span className="font-mono text-foreground">
+                    {learningSummary.completionPercentage}%
+                  </span>
+                </dt>
+                <dd>
+                  <div
+                    role="progressbar"
+                    aria-label="نسبة إنجاز المنهج"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={learningSummary.completionPercentage}
+                    className="h-2 overflow-hidden rounded-full bg-muted"
+                  >
+                    <div
+                      className="h-full rounded-full bg-primary transition-[width] duration-300"
+                      style={{ width: `${learningSummary.completionPercentage}%` }}
+                    />
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-muted-foreground">
+                    {learningSummary.completedLectures} من {learningSummary.totalLectures} محاضرات مكتملة
+                  </p>
+                </dd>
+              </div>
+              <div className="space-y-2 py-4 sm:px-5">
+                <dt className="flex items-center gap-2 text-xs font-bold text-muted-foreground">
+                  <Clock3 className="size-4 text-register-blue" />
+                  وقت المذاكرة الفعلي
+                </dt>
+                <dd className="font-mono text-lg font-bold tabular-nums text-foreground">
+                  {formatDuration(learningSummary.studySeconds)}
+                </dd>
+                <p className="text-[11px] text-muted-foreground">
+                  مجموع الوقت المسجل في مقررات الفرقة
+                </p>
+              </div>
+              <div className="space-y-2 py-4 sm:ps-5">
+                <dt className="flex items-center gap-2 text-xs font-bold text-muted-foreground">
+                  <GraduationCap className="size-4 text-register-amber" />
+                  مستوى الاستيعاب الأكاديمي
+                </dt>
+                <dd className="flex items-baseline gap-2">
+                  <span className="font-mono text-lg font-bold tabular-nums text-primary">
+                    {learningSummary.mastery.percentage}%
+                  </span>
+                  <span className="text-xs font-bold text-muted-foreground">
+                    {learningSummary.mastery.tierName}
+                  </span>
+                </dd>
+                <p className="text-[11px] text-muted-foreground">
+                  محسوب بناءً على الكويزات والانتظام
+                </p>
+              </div>
+            </dl>
 
-        <div className="rounded-2xl border border-border bg-card p-5 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted-foreground">البريد الإلكتروني</span>
-            <LayoutDashboard className="size-4 text-primary" />
-          </div>
-          <div className="text-xs font-bold font-mono text-foreground truncate">{user.email}</div>
-          <p className="text-[11px] text-muted-foreground">حساب معتمد ومفعل</p>
-        </div>
-      </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-sm font-bold text-foreground">متابعة المقررات</h3>
+                <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                  {learningSummary.courses.length} مقررات
+                </span>
+              </div>
+              {learningSummary.courses.length === 0 ? (
+                <p className="border-t border-[#263743] py-4 text-sm text-muted-foreground">
+                  لا توجد مقررات منشورة لهذا المستوى حالياً.
+                </p>
+              ) : (
+                <ul className="divide-y divide-[#263743]">
+                  {learningSummary.courses.map((item) => (
+                    <li key={item.course.id}>
+                      <Link
+                        href={`/courses/${item.course.slug || item.course.id}`}
+                        className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(180px,0.8fr)_auto] items-center gap-3 py-3.5 transition-colors hover:bg-[#13222D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span dir="ltr" className="font-mono text-[11px] font-bold text-primary">
+                              {item.course.code}
+                            </span>
+                            <span className="truncate text-sm font-bold text-foreground">
+                              {item.course.title}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-[11px] text-muted-foreground">
+                            {item.course.semester === 1 ? "الترم الأول" : "الترم الثاني"}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <div
+                            role="progressbar"
+                            aria-label={`إنجاز ${item.course.title}`}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-valuenow={item.completionPercentage}
+                            className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"
+                          >
+                            <div
+                              className="h-full rounded-full bg-primary"
+                              style={{ width: `${item.completionPercentage}%` }}
+                            />
+                          </div>
+                          <span className="w-10 text-end font-mono text-xs font-bold text-foreground tabular-nums">
+                            {item.completionPercentage}%
+                          </span>
+                        </div>
+                        <span className="text-[11px] text-muted-foreground sm:text-end">
+                          {item.completedLectures}/{item.totalLectures} محاضرات
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </>
+        ) : null}
+      </section>
     </div>
   )
 }

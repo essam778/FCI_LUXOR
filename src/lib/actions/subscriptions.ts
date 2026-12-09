@@ -227,7 +227,7 @@ export async function submitPaymentRequestAction(
     await dispatchRealNotification({
       target_type: "user",
       target_user_id: user.id,
-      title: "تم استلام طلب تفعيل اشتراكك ⏳",
+      title: "تم استلام طلب تفعيل اشتراكك",
       message: `تم تسجيل طلب التفعيل برقم مرجعي (${cleanRef}). جاري المراجعة وسنقوم بفتح المقررات لك في أقرب وقت.`,
       link: "/dashboard",
       notification_type: "info",
@@ -428,7 +428,7 @@ export async function approvePaymentRequestAction(
     await dispatchRealNotification({
       target_type: "user",
       target_user_id: userId,
-      title: "تم تفعيل اشتراكك بنجاح! 🚀🎉",
+      title: "تم تفعيل اشتراكك بنجاح",
       message: "مرحباً بك! تم تأكيد تحويلك بنجاح وفتح جميع المقررات والمحاضرات والخرائط بالكامل.",
       link: "/courses",
       notification_type: "success",
@@ -506,7 +506,7 @@ export async function rejectPaymentRequestAction(
     await dispatchRealNotification({
       target_type: "user",
       target_user_id: userId,
-      title: "تنبيه بخصوص طلب التفعيل ⚠️",
+      title: "تنبيه بخصوص طلب التفعيل",
       message: `تعذر تأكيد تحويلك: ${cleanReason}. يرجى مراجعة الرقم المرجعي أو إعادة المحاولة.`,
       link: "/courses",
       notification_type: "warning",
@@ -565,7 +565,7 @@ export async function toggleUserSubscriptionAction(
       await dispatchRealNotification({
         target_type: "user",
         target_user_id: userId,
-        title: "تم تفعيل اشتراكك يدوياً من الإدارة ⚡",
+        title: "تم تفعيل اشتراكك يدوياً من الإدارة",
         message: "أصبح بإمكانك الآن تصفح كافة المواد والمحاضرات في المنصة.",
         link: "/courses",
         notification_type: "success",
@@ -738,7 +738,7 @@ export async function manuallyActivateUserByEmailOrIdAction(
     await dispatchRealNotification({
       target_type: "user",
       target_user_id: targetProfile.id,
-      title: "تم تفعيل اشتراكك يدوياً من الإدارة ⚡",
+      title: "تم تفعيل اشتراكك يدوياً من الإدارة",
       message: "أصبح بإمكانك الآن تصفح كافة المواد والمحاضرات في المنصة بالكامل.",
       link: "/courses",
       notification_type: "success",

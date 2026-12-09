@@ -44,6 +44,7 @@ import { dispatchRealNotification } from "@/lib/notifications"
 import { syncFullCourseToDatabase, uploadCourseCoverAction, deleteCourseFromDatabase } from "@/lib/actions/courses"
 import {
   ACADEMIC_YEARS,
+  normalizeLectureQuizzes,
   type Course,
   type LectureChapter,
   type TopicItem,
@@ -120,7 +121,7 @@ export function AdminDashboard({
     try {
       const results = await Promise.all(coursesList.map((course) => syncFullCourseToDatabase(course)))
       const successCount = results.filter((r) => r.success).length
-      setSavedStatus(`تمت مزامنة ${successCount} من أصل ${coursesList.length} مقرر دراسي مع Supabase بنجاح! ☁️✓`)
+      setSavedStatus(`تمت مزامنة ${successCount} من أصل ${coursesList.length} مقرر دراسي مع Supabase بنجاح`)
     } catch (err) {
       alert(err instanceof Error ? err.message : "فشلت المزامنة الشاملة")
     } finally {
@@ -308,7 +309,7 @@ export function AdminDashboard({
       if (result.success) {
         syncedCoursesRef.current.set(courseId, courseToSync)
         if (courseSyncVersionRef.current.get(courseId) === version) {
-          setSavedStatus(`✅ تم الحفظ والمزامنة السحابية لمادة "${courseToSync.code}" بنجاح`)
+          setSavedStatus(`تم الحفظ والمزامنة السحابية لمادة "${courseToSync.code}" بنجاح`)
           setTimeout(() => setSavedStatus(null), 4000)
         }
         return true
@@ -316,7 +317,7 @@ export function AdminDashboard({
 
       throw new Error(result.error || "فشل حفظ المقرر والمحاضرات")
     } catch (err) {
-      const errMsg = `❌ خطأ في مزامنة السحابة: ${err instanceof Error ? err.message : "خطأ غير متوقع"}`
+      const errMsg = `خطأ في مزامنة السحابة: ${err instanceof Error ? err.message : "خطأ غير متوقع"}`
       if (courseSyncVersionRef.current.get(courseId) === version) {
         const syncedCourse = syncedCoursesRef.current.get(courseId)
         setCoursesList((current) =>
@@ -483,6 +484,7 @@ export function AdminDashboard({
       title: `New Lecture: ${activeCourseWorkspace.title}`,
       message: `Lecture ${newLec.number}: "${newLec.title}" is now available in ${activeCourseWorkspace.code}`,
       link: `/courses?courseId=${activeCourseWorkspace.id}&lecId=${newLec.id}`,
+      target_type: "all",
     })
 
     setTimeout(() => setSavedStatus(null), 3000)
@@ -828,7 +830,7 @@ export function AdminDashboard({
         <div className="space-y-6 p-5">
           {/* Brand Logo & Platform Title */}
           <div className="flex items-center gap-3 pb-4 border-b border-border/60">
-            <div className="size-10 rounded-xl bg-gradient-to-tr from-primary to-indigo-600 flex items-center justify-center text-primary-foreground font-black shadow-md">
+            <div className="size-10 rounded-xl bg-primary flex items-center justify-center text-primary-foreground font-black shadow-md">
               <ShieldCheck className="size-6" />
             </div>
             <div>
@@ -1184,7 +1186,10 @@ export function AdminDashboard({
                       const vCount = lec.videos?.length || (lec.videoUrl ? 1 : 0)
                       const pCount = lec.pdfs?.length || (lec.pdfUrl ? 1 : 0)
                       const mCount = lec.roadmaps?.length || 0
-                      const qCount = lec.quiz?.length || 0
+                      const qCount = normalizeLectureQuizzes(lec).reduce(
+                        (total, quiz) => total + quiz.questions.length,
+                        0
+                      )
 
                       return (
                         <div
@@ -1201,22 +1206,22 @@ export function AdminDashboard({
 
                                 {vCount > 0 && (
                                   <span className="text-[10px] font-bold text-emerald-500 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20">
-                                    🎥 {vCount} {vCount > 1 ? "Videos" : "Video"}
+                                    {vCount} {vCount > 1 ? "Videos" : "Video"}
                                   </span>
                                 )}
                                 {pCount > 0 && (
                                   <span className="text-[10px] font-bold text-amber-500 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20">
-                                    📄 {pCount} {pCount > 1 ? "PDFs" : "PDF"}
+                                    {pCount} {pCount > 1 ? "PDFs" : "PDF"}
                                   </span>
                                 )}
                                 {mCount > 0 && (
                                   <span className="text-[10px] font-bold text-cyan-500 bg-cyan-500/10 px-2 py-0.5 rounded-md border border-cyan-500/20">
-                                    🗺️ {mCount} Maps
+                                    {mCount} Maps
                                   </span>
                                 )}
                                 {qCount > 0 && (
-                                  <span className="text-[10px] font-bold text-purple-400 bg-purple-500/10 px-2 py-0.5 rounded-md border border-purple-500/20">
-                                    ❓ {qCount} Quiz Questions
+                                  <span className="text-[10px] font-bold text-register-blue bg-register-blue/10 px-2 py-0.5 rounded-md border border-register-blue/20">
+                                    {qCount} Quiz Questions
                                   </span>
                                 )}
                               </div>
@@ -1440,7 +1445,7 @@ export function AdminDashboard({
                 {activeCourseWorkspace.lectures.length > 0 && (
                   <div className="p-6 rounded-3xl border border-border bg-card space-y-3 shadow-xs">
                     <h4 className="text-sm font-black text-foreground flex items-center gap-2">
-                      <Sparkles className="size-4 text-violet-500" />
+                      <Sparkles className="size-4 text-register-amber" />
                       <span>Attach Topic & Doctor Exam Focus Note</span>
                     </h4>
                     <form onSubmit={handleAddTopic} className="space-y-3">
@@ -1546,15 +1551,15 @@ export function AdminDashboard({
                   </div>
                 </div>
 
-                <div className="p-5 rounded-2xl border border-violet-500/20 bg-card space-y-2 shadow-xs transition-all hover:border-violet-500/40">
+                <div className="p-5 rounded-2xl border border-register-amber/20 bg-card space-y-2 shadow-xs transition-all hover:border-register-amber/40">
                   <div className="flex items-center justify-between text-muted-foreground">
                     <span className="text-xs font-bold">Exam Focus Points</span>
-                    <div className="size-8 rounded-xl bg-violet-500/10 text-violet-500 flex items-center justify-center">
+                    <div className="size-8 rounded-xl bg-register-amber/10 text-register-amber flex items-center justify-center">
                       <Sparkles className="size-4" />
                     </div>
                   </div>
                   <div className="text-3xl font-black text-foreground">{totalTopicsCount}</div>
-                  <div className="flex items-center gap-1.5 text-[11px] text-violet-500 font-semibold pt-1 border-t border-border/40">
+                  <div className="flex items-center gap-1.5 text-[11px] text-register-amber font-semibold pt-1 border-t border-border/40">
                     <span>Recorded Doctor Tips</span>
                   </div>
                 </div>

@@ -21,9 +21,11 @@ import type {
   VideoItem,
   PdfItem,
   RoadmapItem,
+  LectureQuiz,
   QuizQuestion,
   SubChapterItem,
 } from "@/data/coursesData"
+import { normalizeLectureQuizzes } from "@/data/coursesData"
 
 function cleanText(input: unknown): string {
   if (typeof input !== "string") return ""
@@ -50,7 +52,7 @@ export function LectureStudioModal({
   const [editLectureVideos, setEditLectureVideos] = React.useState<VideoItem[]>([])
   const [editLecturePdfs, setEditLecturePdfs] = React.useState<PdfItem[]>([])
   const [editLectureRoadmaps, setEditLectureRoadmaps] = React.useState<RoadmapItem[]>([])
-  const [editLectureQuiz, setEditLectureQuiz] = React.useState<QuizQuestion[]>([])
+  const [editLectureQuizzes, setEditLectureQuizzes] = React.useState<LectureQuiz[]>([])
   const [editLectureSubChapters, setEditLectureSubChapters] = React.useState<SubChapterItem[]>([])
 
   // SubChapter states
@@ -62,6 +64,8 @@ export function LectureStudioModal({
   const [subChapterFormPdfName, setSubChapterFormPdfName] = React.useState("")
 
   // Quiz Editor states
+  const [selectedQuizId, setSelectedQuizId] = React.useState<string | null>(null)
+  const [newQuizTitle, setNewQuizTitle] = React.useState("")
   const [editingQuizIndex, setEditingQuizIndex] = React.useState<number | null>(null)
   const [quizFormQuestion, setQuizFormQuestion] = React.useState("")
   const [quizFormOpt0, setQuizFormOpt0] = React.useState("")
@@ -70,6 +74,8 @@ export function LectureStudioModal({
   const [quizFormOpt3, setQuizFormOpt3] = React.useState("")
   const [quizFormCorrectIdx, setQuizFormCorrectIdx] = React.useState("0")
   const [quizFormExplanation, setQuizFormExplanation] = React.useState("")
+  const selectedQuiz = editLectureQuizzes.find((quiz) => quiz.id === selectedQuizId) || null
+  const hasUntitledQuiz = editLectureQuizzes.some((quiz) => !cleanText(quiz.title))
 
   // Sub-inputs for media
   const [newSubVideoTitle, setNewSubVideoTitle] = React.useState("")
@@ -110,8 +116,12 @@ export function LectureStudioModal({
     setEditLectureVideos(initialVideos)
     setEditLecturePdfs(initialPdfs)
     setEditLectureRoadmaps(lecture.roadmaps ? [...lecture.roadmaps] : [])
-    setEditLectureQuiz(lecture.quiz ? [...lecture.quiz] : [])
+    const initialQuizzes = normalizeLectureQuizzes(lecture)
+    setEditLectureQuizzes(initialQuizzes)
+    setSelectedQuizId(initialQuizzes[0]?.id || null)
+    setNewQuizTitle("")
     setEditLectureSubChapters(lecture.subChapters ? [...lecture.subChapters] : [])
+    setEditingQuizIndex(null)
 
     // Reset sub-forms
     setEditingSubChapterId(null)
@@ -314,6 +324,36 @@ export function LectureStudioModal({
   }
 
   // Quiz Question Handlers
+  const handleAddLectureQuiz = () => {
+    const title = cleanText(newQuizTitle)
+    if (!title) return
+
+    const quiz: LectureQuiz = {
+      id: `quiz-${Date.now()}`,
+      title,
+      questions: [],
+    }
+    setEditLectureQuizzes((prev) => [...prev, quiz])
+    setSelectedQuizId(quiz.id)
+    setNewQuizTitle("")
+    setEditingQuizIndex(null)
+  }
+
+  const handleDeleteLectureQuiz = () => {
+    if (!selectedQuizId) return
+    const nextQuizzes = editLectureQuizzes.filter((quiz) => quiz.id !== selectedQuizId)
+    setEditLectureQuizzes(nextQuizzes)
+    setSelectedQuizId(nextQuizzes[0]?.id || null)
+    setEditingQuizIndex(null)
+  }
+
+  const handleQuizTitleChange = (title: string) => {
+    if (!selectedQuizId) return
+    setEditLectureQuizzes((prev) =>
+      prev.map((quiz) => (quiz.id === selectedQuizId ? { ...quiz, title } : quiz))
+    )
+  }
+
   const handleStartEditQuizQuestion = (q: QuizQuestion, index: number) => {
     setEditingQuizIndex(index)
     setQuizFormQuestion(q.question)
@@ -327,7 +367,7 @@ export function LectureStudioModal({
 
   const handleSaveQuizQuestion = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!quizFormQuestion.trim() || !quizFormOpt0.trim() || !quizFormOpt1.trim()) return
+    if (!selectedQuiz || !quizFormQuestion.trim() || !quizFormOpt0.trim() || !quizFormOpt1.trim()) return
 
     const options = [
       cleanText(quizFormOpt0),
@@ -338,17 +378,24 @@ export function LectureStudioModal({
     const parsedCorrect = parseInt(quizFormCorrectIdx, 10) || 0
 
     if (editingQuizIndex !== null) {
-      setEditLectureQuiz((prev) =>
-        prev.map((q, idx) =>
-          idx === editingQuizIndex
-            ? {
-                ...q,
-                question: cleanText(quizFormQuestion),
-                options,
-                correctIndex: parsedCorrect,
-                explanation: quizFormExplanation ? cleanText(quizFormExplanation) : undefined,
+      setEditLectureQuizzes((prev) =>
+        prev.map((quiz) =>
+          quiz.id !== selectedQuiz.id
+            ? quiz
+            : {
+                ...quiz,
+                questions: quiz.questions.map((q, idx) =>
+                  idx === editingQuizIndex
+                    ? {
+                        ...q,
+                        question: cleanText(quizFormQuestion),
+                        options,
+                        correctIndex: parsedCorrect,
+                        explanation: quizFormExplanation ? cleanText(quizFormExplanation) : undefined,
+                      }
+                    : q
+                ),
               }
-            : q
         )
       )
       setEditingQuizIndex(null)
@@ -360,7 +407,13 @@ export function LectureStudioModal({
         correctIndex: parsedCorrect,
         explanation: quizFormExplanation ? cleanText(quizFormExplanation) : undefined,
       }
-      setEditLectureQuiz((prev) => [...prev, newQ])
+      setEditLectureQuizzes((prev) =>
+        prev.map((quiz) =>
+          quiz.id === selectedQuiz.id
+            ? { ...quiz, questions: [...quiz.questions, newQ] }
+            : quiz
+        )
+      )
     }
 
     setQuizFormQuestion("")
@@ -373,17 +426,29 @@ export function LectureStudioModal({
   }
 
   const handleDeleteQuizQuestion = (qId: string | number) => {
-    setEditLectureQuiz((prev) => prev.filter((q) => q.id !== qId))
+    if (!selectedQuizId) return
+    setEditLectureQuizzes((prev) =>
+      prev.map((quiz) =>
+        quiz.id === selectedQuizId
+          ? { ...quiz, questions: quiz.questions.filter((q) => q.id !== qId) }
+          : quiz
+      )
+    )
   }
 
   const handleMoveQuizQuestion = (index: number, direction: "up" | "down") => {
+    if (!selectedQuiz) return
     const targetIndex = direction === "up" ? index - 1 : index + 1
-    if (targetIndex < 0 || targetIndex >= editLectureQuiz.length) return
-    const updated = [...editLectureQuiz]
+    if (targetIndex < 0 || targetIndex >= selectedQuiz.questions.length) return
+    const updated = [...selectedQuiz.questions]
     const temp = updated[index]
     updated[index] = updated[targetIndex]
     updated[targetIndex] = temp
-    setEditLectureQuiz(updated)
+    setEditLectureQuizzes((prev) =>
+      prev.map((quiz) =>
+        quiz.id === selectedQuiz.id ? { ...quiz, questions: updated } : quiz
+      )
+    )
   }
 
   // SubChapter Handlers
@@ -463,6 +528,10 @@ export function LectureStudioModal({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!editLectureTitle.trim()) return
+    if (hasUntitledQuiz) {
+      setLectureStudioTab("quiz")
+      return
+    }
 
     const sanitizedTitle = cleanText(editLectureTitle)
     const sanitizedSummary = cleanText(editLectureSummary)
@@ -477,7 +546,8 @@ export function LectureStudioModal({
       videos: editLectureVideos,
       pdfs: editLecturePdfs,
       roadmaps: editLectureRoadmaps,
-      quiz: editLectureQuiz,
+      quizzes: editLectureQuizzes,
+      quiz: editLectureQuizzes[0]?.questions || [],
       subChapters: editLectureSubChapters,
     }
 
@@ -526,7 +596,7 @@ export function LectureStudioModal({
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <span>🎥 Videos</span>
+            <span>Videos</span>
             <span className="text-[10px] font-mono px-1 rounded bg-black/20 text-white">
               {editLectureVideos.length}
             </span>
@@ -541,7 +611,7 @@ export function LectureStudioModal({
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <span>📄 PDF Slides</span>
+            <span>PDF Slides</span>
             <span className="text-[10px] font-mono px-1 rounded bg-black/20 text-white">
               {editLecturePdfs.length}
             </span>
@@ -556,7 +626,7 @@ export function LectureStudioModal({
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <span>🗺️ Maps</span>
+            <span>Concept Maps</span>
             <span className="text-[10px] font-mono px-1 rounded bg-black/20 text-white">
               {editLectureRoadmaps.length}
             </span>
@@ -571,7 +641,7 @@ export function LectureStudioModal({
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <span>📑 Sub-Chapters (شباتر)</span>
+            <span>Sub-Chapters (شباتر)</span>
             <span className="text-[10px] font-mono px-1 rounded bg-black/20 text-white">
               {editLectureSubChapters.length}
             </span>
@@ -586,9 +656,9 @@ export function LectureStudioModal({
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <span>❓ Interactive Quiz</span>
+            <span>اختبارات المحاضرة</span>
             <span className="text-[10px] font-mono px-1 rounded bg-black/20 text-white">
-              {editLectureQuiz.length}
+              {editLectureQuizzes.length}
             </span>
           </button>
         </div>
@@ -703,7 +773,7 @@ export function LectureStudioModal({
               <div className="p-4 rounded-2xl bg-muted/20 border border-border/80 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-foreground">
-                    {editingVideoId ? "✏️ Edit Video Stream:" : "Add New Video Stream:"}
+                    {editingVideoId ? "Edit Video Stream:" : "Add New Video Stream:"}
                   </span>
                   {editingVideoId && (
                     <button
@@ -837,7 +907,7 @@ export function LectureStudioModal({
               <div className="p-4 rounded-2xl bg-muted/20 border border-border/80 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-foreground">
-                    {editingPdfId ? "✏️ Edit PDF Slides:" : "Attach PDF Slides:"}
+                    {editingPdfId ? "Edit PDF Slides:" : "Attach PDF Slides:"}
                   </span>
                   {editingPdfId && (
                     <button
@@ -971,7 +1041,7 @@ export function LectureStudioModal({
               <div className="p-4 rounded-2xl bg-muted/20 border border-border/80 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-foreground">
-                    {editingRoadmapId ? "✏️ Edit Concept Roadmap:" : "Attach Concept Roadmap:"}
+                    {editingRoadmapId ? "Edit Concept Roadmap:" : "Attach Concept Roadmap:"}
                   </span>
                   {editingRoadmapId && (
                     <button
@@ -1026,21 +1096,125 @@ export function LectureStudioModal({
           {/* Studio Tab: Interactive Quiz */}
           {lectureStudioTab === "quiz" && (
             <div className="space-y-4 animate-in fade-in-50">
+              <div className="space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                  <div className="space-y-1">
+                    <h5 className="text-sm font-black text-foreground">
+                      اختبارات المحاضرة ({editLectureQuizzes.length})
+                    </h5>
+                    <p className="text-xs text-muted-foreground">
+                      أنشئ اختبارات مستقلة، ولكل اختبار عنوان وبنك أسئلة خاص.
+                    </p>
+                  </div>
+                  <div className="flex gap-2 w-full sm:max-w-sm">
+                    <Input
+                      value={newQuizTitle}
+                      onChange={(e) => setNewQuizTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") e.preventDefault()
+                      }}
+                      aria-label="عنوان الاختبار الجديد"
+                      placeholder="عنوان الاختبار الجديد"
+                      className="text-xs bg-muted/20 h-9"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={handleAddLectureQuiz}
+                      disabled={!newQuizTitle.trim()}
+                      className="h-9 shrink-0 text-xs font-bold"
+                    >
+                      إضافة اختبار
+                    </Button>
+                  </div>
+                </div>
+
+                {hasUntitledQuiz && (
+                  <p role="alert" className="text-xs font-semibold text-destructive">
+                    أدخل عنواناً لكل اختبار قبل حفظ المحاضرة.
+                  </p>
+                )}
+
+                {editLectureQuizzes.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {editLectureQuizzes.map((quiz) => (
+                      <button
+                        key={quiz.id}
+                        type="button"
+                        aria-pressed={selectedQuizId === quiz.id}
+                        onClick={() => {
+                          setSelectedQuizId(quiz.id)
+                          setEditingQuizIndex(null)
+                        }}
+                        className={`rounded-xl border p-3 text-start transition-colors ${
+                          selectedQuizId === quiz.id
+                            ? "border-primary bg-primary/10"
+                            : "border-border bg-muted/20 hover:bg-muted/40"
+                        }`}
+                      >
+                        <span className="block truncate text-xs font-bold text-foreground">
+                          {quiz.title}
+                        </span>
+                        <span className="mt-1 block text-[10px] text-muted-foreground">
+                          {quiz.questions.length} أسئلة
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               <div className="space-y-2">
+                {selectedQuiz && (
+                  <div className="flex items-end gap-2">
+                    <div className="flex-1 space-y-1">
+                      <label className="text-[11px] font-bold text-muted-foreground" htmlFor="lecture-quiz-title">
+                        عنوان الاختبار
+                      </label>
+                      <Input
+                        id="lecture-quiz-title"
+                        value={selectedQuiz.title}
+                        onChange={(e) => handleQuizTitleChange(e.target.value)}
+                        maxLength={80}
+                        aria-invalid={!cleanText(selectedQuiz.title)}
+                        className="h-9 bg-muted/20 text-xs"
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={handleDeleteLectureQuiz}
+                      aria-label={`حذف اختبار ${selectedQuiz.title}`}
+                      className="h-9 px-3 text-destructive hover:bg-destructive/10"
+                    >
+                      <Trash2 className="size-4" />
+                      <span className="sr-only">حذف الاختبار</span>
+                    </Button>
+                  </div>
+                )}
                 <h5 className="text-xs font-black text-foreground">
-                  Quiz Question Bank ({editLectureQuiz.length} Questions):
+                  بنك الأسئلة ({selectedQuiz?.questions.length || 0})
                 </h5>
 
-                {editLectureQuiz.length === 0 ? (
+                {editLectureQuizzes.length === 0 ? (
                   <p className="p-4 bg-muted/20 text-xs text-muted-foreground rounded-xl text-center">
-                    No quiz questions yet. Create the first multiple-choice question below.
+                    أضف اختباراً بعنوان واضح، ثم ابدأ بإضافة أسئلته.
+                  </p>
+                ) : !selectedQuiz ? (
+                  <p className="p-4 bg-muted/20 text-xs text-muted-foreground rounded-xl text-center">
+                    اختر اختباراً من القائمة لإدارة أسئلته.
+                  </p>
+                ) : selectedQuiz.questions.length === 0 ? (
+                  <p className="p-4 bg-muted/20 text-xs text-muted-foreground rounded-xl text-center">
+                    لا توجد أسئلة في هذا الاختبار بعد.
                   </p>
                 ) : (
                   <div className="space-y-2.5 max-h-56 overflow-y-auto pe-1">
-                    {editLectureQuiz.map((q, qIdx) => (
+                    {selectedQuiz.questions.map((q, qIdx) => (
                       <div
                         key={q.id || qIdx}
-                        className="p-3 rounded-2xl bg-purple-500/5 border border-purple-500/20 space-y-2 text-xs"
+                        className="p-3 rounded-xl bg-primary/5 border border-primary/20 space-y-2 text-xs"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-bold text-foreground">
@@ -1059,7 +1233,7 @@ export function LectureStudioModal({
                               </button>
                               <button
                                 type="button"
-                                disabled={qIdx === editLectureQuiz.length - 1}
+                                disabled={qIdx === selectedQuiz.questions.length - 1}
                                 onClick={() => handleMoveQuizQuestion(qIdx, "down")}
                                 className="size-6 rounded flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-25 disabled:pointer-events-none transition-colors cursor-pointer"
                                 title="Move question down"
@@ -1109,7 +1283,7 @@ export function LectureStudioModal({
                         </div>
                         {q.explanation && (
                           <p className="text-[10px] text-muted-foreground">
-                            💡 Explanation: {q.explanation}
+                            التفسير: {q.explanation}
                           </p>
                         )}
                       </div>
@@ -1119,6 +1293,7 @@ export function LectureStudioModal({
               </div>
 
               {/* Add / Edit Question Form */}
+              {selectedQuiz && (
               <div className="p-4 rounded-2xl bg-card border border-border/80 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-foreground">
@@ -1235,12 +1410,13 @@ export function LectureStudioModal({
                     size="sm"
                     onClick={handleSaveQuizQuestion}
                     disabled={!quizFormQuestion.trim() || !quizFormOpt0.trim() || !quizFormOpt1.trim()}
-                    className="text-xs font-bold h-8 bg-purple-600 hover:bg-purple-700 text-white"
+                    className="text-xs font-bold h-8 bg-primary hover:bg-primary/90 text-primary-foreground"
                   >
-                    {editingQuizIndex !== null ? "Update Question" : "+ Add Question to Quiz"}
+                    {editingQuizIndex !== null ? "تحديث السؤال" : "إضافة السؤال إلى الاختبار"}
                   </Button>
                 </div>
               </div>
+              )}
             </div>
           )}
 
@@ -1291,7 +1467,7 @@ export function LectureStudioModal({
               <div className="p-4 rounded-2xl bg-card border border-border/80 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-foreground">
-                    {editingSubChapterId ? "✏️ تعديل الشابتر:" : "➕ إضافة شابتر جديد:"}
+                    {editingSubChapterId ? "تعديل الشابتر:" : "إضافة شابتر جديد:"}
                   </span>
                   {editingSubChapterId && (
                     <button type="button" onClick={handleCancelEditSubChapter} className="text-[11px] text-muted-foreground hover:text-foreground underline cursor-pointer">إلغاء</button>
@@ -1322,7 +1498,11 @@ export function LectureStudioModal({
             >
               Cancel
             </Button>
-            <Button type="submit" className="text-xs font-black px-6 rounded-xl shadow-xs">
+            <Button
+              type="submit"
+              disabled={!editLectureTitle.trim() || hasUntitledQuiz}
+              className="text-xs font-black px-6 rounded-xl shadow-xs"
+            >
               Save Changes & Publish
             </Button>
           </div>

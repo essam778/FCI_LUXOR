@@ -29,6 +29,8 @@ export interface QuizAttemptRecord {
   courseId: string
   lectureId: string
   lectureTitle: string
+  quizId?: string
+  quizTitle?: string
   score: number
   totalQuestions: number
   correctCount: number
@@ -307,7 +309,7 @@ export function calculateMastery(
   if (clamped >= 88) {
     return {
       tierName: "متميز / عبقري",
-      tierBadge: "🏆 عبقري المادة",
+      tierBadge: "متميز في المادة",
       percentage: clamped,
       colorClass: "text-emerald-400 bg-emerald-500/10 border-emerald-500/30",
       description: "أداء استثنائي وإتقان كامل للمفاهيم الأكاديمية والتطبيقات التقنية.",
@@ -317,7 +319,7 @@ export function calculateMastery(
   if (clamped >= 70) {
     return {
       tierName: "متقدم",
-      tierBadge: "🌟 مستوى متقدم",
+      tierBadge: "مستوى متقدم",
       percentage: clamped,
       colorClass: "text-sky-400 bg-sky-500/10 border-sky-500/30",
       description: "استيعاب ممتاز لمعظم أبواب المنهج مع انتظام مشهود في المذاكرة.",
@@ -327,7 +329,7 @@ export function calculateMastery(
   if (clamped >= 45) {
     return {
       tierName: "مجتهد",
-      tierBadge: "📚 طالب مجتهد",
+      tierBadge: "طالب مجتهد",
       percentage: clamped,
       colorClass: "text-amber-400 bg-amber-500/10 border-amber-500/30",
       description: "بداية جيدة ومتقدمة في دراسة المادة، واصل حل الكويزات لرفع تقييمك.",
@@ -336,9 +338,9 @@ export function calculateMastery(
 
   return {
     tierName: "مبتدئ",
-    tierBadge: "🌱 في بداية الرحلة",
+    tierBadge: "في بداية الرحلة",
     percentage: clamped,
-    colorClass: "text-purple-400 bg-purple-500/10 border-purple-500/30",
+    colorClass: "text-primary bg-primary/10 border-primary/30",
     description: "ابدأ بمشاهدة المحاضرة الأولى وحل الكويز الخاص بها لتفعيل تقييمك.",
   }
 }

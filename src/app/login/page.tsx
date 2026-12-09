@@ -5,7 +5,6 @@ import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { useActionState, Suspense, useState } from "react"
 import {
-  GraduationCap,
   AlertCircle,
   CheckCircle2,
   Loader2,
@@ -15,6 +14,7 @@ import {
 import { login, type AuthActionResult } from "@/lib/actions/auth"
 import { createClient } from "@/lib/supabase/client"
 import { ForgotPasswordModal } from "@/components/auth/ForgotPasswordModal"
+import { AuthUI } from "@/components/ui/auth-ui"
 
 function LoginForm() {
   const searchParams = useSearchParams()
@@ -61,16 +61,6 @@ function LoginForm() {
     <div className="relative z-10 w-full space-y-6">
       {/* Header */}
       <div className="flex flex-col items-center text-center space-y-2">
-        {/* Brand Logo */}
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/[0.04] border border-white/10 shadow-inner mb-1">
-          <div className="size-6 rounded-lg bg-primary/20 border border-primary/40 flex items-center justify-center text-primary">
-            <GraduationCap className="size-3.5 stroke-[2.2]" />
-          </div>
-          <span className="text-sm font-black text-foreground tracking-tight" dir="ltr">
-            STUDY<span className="text-primary font-black">++</span>
-          </span>
-        </div>
-
         <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-foreground">
           أهلاً بعودتك
         </h1>
@@ -118,7 +108,7 @@ function LoginForm() {
         type="button"
         onClick={handleGoogleSignIn}
         disabled={isGoogleLoading || isPending}
-        className="w-full h-12 rounded-2xl border border-white/10 dark:border-white/10 bg-white/[0.04] hover:bg-white/[0.08] active:scale-[0.98] text-foreground text-xs sm:text-sm font-bold transition-all shadow-sm flex items-center justify-center gap-3 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+        className="w-full h-12 rounded-xl border border-input bg-background hover:bg-muted active:scale-[0.99] text-foreground text-xs sm:text-sm font-bold transition-colors flex items-center justify-center gap-3 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
       >
         {isGoogleLoading ? (
           <Loader2 className="size-4.5 animate-spin text-muted-foreground" />
@@ -149,8 +139,8 @@ function LoginForm() {
 
       {/* Divider */}
       <div className="relative flex items-center justify-center">
-        <div className="w-full border-t border-white/10 dark:border-white/10" />
-        <span className="absolute bg-[#0b101e] px-3 text-xs text-muted-foreground/70 font-medium">
+        <div className="w-full border-t border-border" />
+        <span className="absolute bg-card px-3 text-xs text-muted-foreground font-medium">
           أو بالبريد الإلكتروني
         </span>
       </div>
@@ -175,7 +165,7 @@ function LoginForm() {
             dir="ltr"
             value={emailValue}
             onChange={(e) => setEmailValue(e.target.value)}
-            className="w-full h-12 rounded-2xl border border-white/10 dark:border-white/10 bg-white/[0.03] dark:bg-white/[0.03] px-4 text-sm placeholder:text-muted-foreground/40 text-foreground focus:outline-none focus:border-primary/80 focus:ring-2 focus:ring-primary/25 transition-all text-start"
+            className="w-full h-12 rounded-xl border border-input bg-background px-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25 transition-colors text-start"
           />
         </div>
 
@@ -194,13 +184,12 @@ function LoginForm() {
               autoComplete="current-password"
               placeholder="••••••••"
               dir="ltr"
-              className="w-full h-12 rounded-2xl border border-white/10 dark:border-white/10 bg-white/[0.03] dark:bg-white/[0.03] px-4 pe-12 text-sm placeholder:text-muted-foreground/40 text-foreground focus:outline-none focus:border-primary/80 focus:ring-2 focus:ring-primary/25 transition-all text-start"
+              className="w-full h-12 rounded-xl border border-input bg-background px-4 pe-12 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25 transition-colors text-start"
             />
             <button
               type="button"
-              tabIndex={-1}
               onClick={() => setShowPassword((p) => !p)}
-              className="absolute top-1/2 -translate-y-1/2 end-3 text-muted-foreground/70 hover:text-foreground p-1 transition-colors cursor-pointer"
+              className="absolute top-1/2 -translate-y-1/2 end-1 flex size-10 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
               aria-label={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
             >
               {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
@@ -215,7 +204,7 @@ function LoginForm() {
               type="checkbox"
               name="remember"
               defaultChecked
-              className="size-4 rounded-md border-white/20 bg-white/[0.05] text-primary focus:ring-primary/30 accent-primary cursor-pointer"
+              className="size-4 rounded-md border-input bg-background text-primary focus:ring-primary/30 accent-primary cursor-pointer"
             />
             <span>تذكرني</span>
           </label>
@@ -233,7 +222,7 @@ function LoginForm() {
         <button
           type="submit"
           disabled={isPending}
-          className="w-full h-12 rounded-2xl bg-primary hover:bg-primary/90 active:scale-[0.98] text-primary-foreground font-bold text-sm sm:text-base transition-all shadow-[0_0_25px_rgba(99,102,241,0.4)] hover:shadow-[0_0_35px_rgba(99,102,241,0.55)] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed pt-0.5"
+          className="w-full h-12 rounded-xl bg-primary hover:bg-primary/90 active:scale-[0.99] text-primary-foreground font-bold text-sm sm:text-base transition-colors shadow-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed pt-0.5"
         >
           {isPending ? (
             <>
@@ -269,32 +258,19 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <div className="min-h-[calc(100vh-5rem)] flex items-center justify-center p-4 sm:p-6 py-12 relative overflow-hidden">
-      {/* Background ambient lighting */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none -z-10">
-        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-96 h-96 bg-primary/10 blur-[120px] rounded-full" />
-      </div>
-
-      {/* Centered Luxury Card */}
-      <div className="relative w-full max-w-[450px] rounded-[32px] border border-white/10 dark:border-white/10 bg-[#0b101e]/90 dark:bg-[#0b101e]/90 backdrop-blur-2xl shadow-2xl p-7 sm:p-9 overflow-hidden">
-        {/* Top Aurora Vertical Light Rays Glow (as in user screenshot) */}
-        <div className="absolute top-0 inset-x-0 h-44 overflow-hidden pointer-events-none z-0">
-          <div className="absolute -top-16 left-1/2 -translate-x-1/2 w-80 h-32 bg-primary/25 blur-3xl rounded-full" />
-          <div className="absolute top-0 inset-x-0 h-32 bg-[radial-gradient(ellipse_at_top,hsla(var(--primary)/0.22),transparent_75%)]" />
-          <div
-            className="absolute inset-0 opacity-25 mix-blend-screen"
-            style={{
-              backgroundImage: `repeating-linear-gradient(90deg, transparent, transparent 16px, hsla(var(--primary)/0.5) 17px, transparent 18px)`,
-              maskImage: `linear-gradient(to bottom, black 25%, transparent 90%)`,
-              WebkitMaskImage: `linear-gradient(to bottom, black 25%, transparent 90%)`,
-            }}
-          />
-        </div>
-
-        <Suspense fallback={<div className="text-muted-foreground text-sm text-center py-8">جاري التحميل...</div>}>
-          <LoginForm />
-        </Suspense>
-      </div>
-    </div>
+    <AuthUI>
+      <Suspense
+        fallback={
+          <div role="status" aria-label="جار تحميل نموذج تسجيل الدخول" className="w-full space-y-5 animate-pulse">
+            <div className="mx-auto h-8 w-40 rounded-lg bg-muted" />
+            <div className="h-12 w-full rounded-xl bg-muted" />
+            <div className="h-12 w-full rounded-xl bg-muted" />
+            <div className="h-12 w-full rounded-xl bg-primary/20" />
+          </div>
+        }
+      >
+        <LoginForm />
+      </Suspense>
+    </AuthUI>
   )
 }

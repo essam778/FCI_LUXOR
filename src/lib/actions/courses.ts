@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache"
 import { createAdminClient } from "@/lib/supabase/server"
 import { sanitizeInput } from "@/lib/security"
 import { assertAdminCaller } from "@/lib/actions/adminUtils"
-import type { Course } from "@/data/coursesData"
+import { normalizeLectureQuizzes, type Course } from "@/data/coursesData"
 
 /**
  * Save or update a course in Supabase database.
@@ -299,11 +299,13 @@ export async function syncFullCourseToDatabase(course: Course): Promise<{ succes
       persistedChapterIds.add(dbChapter.id)
 
       // Serialize quiz questions and subChapters in mindmap_md for full DB persistence
-      const hasQuiz = Array.isArray(lec.quiz) && lec.quiz.length > 0
+      const lectureQuizzes = normalizeLectureQuizzes(lec)
+      const hasQuiz = lectureQuizzes.length > 0
       const hasSubChapters = Array.isArray(lec.subChapters) && lec.subChapters.length > 0
       const serializedMeta = hasQuiz || hasSubChapters
         ? JSON.stringify({
-            quiz: lec.quiz || [],
+            quizzes: lectureQuizzes,
+            quiz: lectureQuizzes[0]?.questions || [],
             subChapters: lec.subChapters || [],
           })
         : null

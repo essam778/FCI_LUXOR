@@ -18,6 +18,9 @@ import type { QuizQuestion } from "@/data/coursesData"
 import { formatDuration, formatStopwatch } from "@/lib/quizTracker"
 
 export interface ActiveQuizSession {
+  sessionId: string
+  quizId: string
+  quizTitle: string
   lectureId: string
   lectureTitle: string
   questions: QuizQuestion[]
@@ -35,9 +38,9 @@ export interface QuizAssessmentModalProps {
   session: ActiveQuizSession | null
   quizAnswers: Record<string, Record<string, number>>
   onClose: () => void
-  onSelectAnswer: (lectureId: string, questionId: string | number, optionIndex: number) => void
-  onSubmitQuiz: (lectureId: string) => void
-  onResetQuiz: (lectureId: string) => void
+  onSelectAnswer: (sessionId: string, questionId: string | number, optionIndex: number) => void
+  onSubmitQuiz: (sessionId: string) => void
+  onResetQuiz: (sessionId: string) => void
   onSetSession: React.Dispatch<React.SetStateAction<ActiveQuizSession | null>>
 }
 
@@ -53,7 +56,7 @@ export function QuizAssessmentModal({
 }: QuizAssessmentModalProps) {
   if (!session) return null
 
-  const currentAnswers = quizAnswers[session.lectureId] || {}
+  const currentAnswers = quizAnswers[session.sessionId] || {}
   const total = session.questions.length
 
   return (
@@ -64,7 +67,7 @@ export function QuizAssessmentModal({
       {/* Header Bar */}
       <div className="w-full border-b border-border/60 bg-card/80 backdrop-blur-md px-4 sm:px-8 py-3.5 flex items-center justify-between sticky top-0 z-10">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 shrink-0">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 border border-primary/30 text-primary shrink-0">
             <HelpCircle className="size-5" />
           </div>
           <div className="text-start">
@@ -77,9 +80,10 @@ export function QuizAssessmentModal({
                 {session.lectureTitle}
               </span>
             </div>
-            <h3 className="text-xs sm:text-sm font-bold text-foreground">
-              {session.isGraded ? "تقرير أداء الاختبار الأكاديمي" : "الاختبار التفاعلي المباشر"}
-            </h3>
+            <h3 className="text-xs sm:text-sm font-bold text-foreground">{session.quizTitle}</h3>
+            <p className="text-[10px] text-muted-foreground">
+              {session.isGraded ? "مراجعة النتيجة" : "اختر إجابة لكل سؤال"}
+            </p>
           </div>
         </div>
 
@@ -121,8 +125,8 @@ export function QuizAssessmentModal({
               const isExcellent = pct >= 85
 
               return (
-                <div className="p-6 sm:p-8 rounded-3xl border border-border bg-gradient-to-b from-card to-card/60 shadow-2xl space-y-6 text-center relative overflow-hidden">
-                  <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-emerald-500 via-sky-500 to-indigo-500" />
+                <div className="p-6 sm:p-8 rounded-2xl border border-border bg-card space-y-6 text-center relative overflow-hidden">
+                  <div className="absolute top-0 inset-x-0 h-1 bg-primary" />
 
                   <div className="inline-flex items-center justify-center p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 mx-auto">
                     <Award className="size-8" />
@@ -165,7 +169,7 @@ export function QuizAssessmentModal({
                   <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                     <Button
                       onClick={() => {
-                        onResetQuiz(session.lectureId)
+                        onResetQuiz(session.sessionId)
                         onSetSession((prev) =>
                           prev ? { ...prev, currentIndex: 0, isGraded: false } : null
                         )
@@ -309,7 +313,7 @@ export function QuizAssessmentModal({
                   </div>
                   <div className="w-full h-2 rounded-full bg-muted/60 overflow-hidden">
                     <div
-                      className="h-full bg-gradient-to-r from-primary to-emerald-400 transition-all duration-300 rounded-full"
+                      className="h-full bg-primary transition-[width] duration-300 rounded-full"
                       style={{ width: `${progressPct}%` }}
                     />
                   </div>
@@ -370,7 +374,7 @@ export function QuizAssessmentModal({
                             key={optIdx}
                             type="button"
                             onClick={() =>
-                              onSelectAnswer(session.lectureId, currentQ.id, optIdx)
+                              onSelectAnswer(session.sessionId, currentQ.id, optIdx)
                             }
                             className={`w-full p-3.5 sm:p-4 rounded-2xl border text-xs sm:text-sm transition-all flex items-center justify-between gap-3 text-left cursor-pointer group ${
                               isSelected
@@ -421,7 +425,7 @@ export function QuizAssessmentModal({
                   {session.currentIndex === total - 1 ? (
                     <Button
                       onClick={() => {
-                        onSubmitQuiz(session.lectureId)
+                        onSubmitQuiz(session.sessionId)
                         onSetSession((prev) => (prev ? { ...prev, isGraded: true } : null))
                       }}
                       className="btn-primary-glow h-11 px-6 rounded-xl text-xs sm:text-sm font-bold gap-2 cursor-pointer shadow-xl shadow-primary/20"

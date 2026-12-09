@@ -134,7 +134,7 @@ export function StudentSubscriptionWidget({
   // 1. ACTIVE SUBSCRIPTION VIEW
   if (isSubActive) {
     return (
-      <div className="p-4 sm:p-6 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-card to-card border border-emerald-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-start shadow-xs">
+      <div className="p-4 sm:p-6 rounded-2xl bg-card border border-emerald-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-start">
         <div className="flex items-center gap-3.5">
           <div className="size-11 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
             <CheckCircle2 className="size-6" />
@@ -155,7 +155,7 @@ export function StudentSubscriptionWidget({
         </div>
 
         <Link href="/courses" className="shrink-0 self-end sm:self-auto">
-          <Button size="sm" className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs h-9 px-4 rounded-xl gap-1.5 cursor-pointer">
+          <Button size="sm" className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-xs h-9 px-4 rounded-xl gap-1.5 cursor-pointer">
             <BookOpen className="size-4" />
             <span>تصفح المقررات الآن</span>
           </Button>

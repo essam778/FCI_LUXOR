@@ -4,7 +4,6 @@ import * as React from "react"
 import Link from "next/link"
 import { useActionState, useState } from "react"
 import {
-  GraduationCap,
   Mail,
   CheckCircle2,
   AlertCircle,
@@ -19,6 +18,7 @@ import { Button } from "@/components/ui/button"
 import { signup, type AuthActionResult } from "@/lib/actions/auth"
 import { createClient } from "@/lib/supabase/client"
 import { PasswordStrengthMeter, evaluatePassword } from "@/components/auth/PasswordStrengthMeter"
+import { AuthUI } from "@/components/ui/auth-ui"
 
 const LEVEL_OPTIONS = [
   { value: "1", label: "الفرقة الأولى" },
@@ -89,42 +89,11 @@ export default function SignupPage() {
   }
 
   return (
-    <div className="min-h-[calc(100vh-5rem)] flex items-center justify-center p-4 sm:p-6 py-12 relative overflow-hidden">
-      {/* Background ambient lighting */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none -z-10">
-        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-96 h-96 bg-primary/10 blur-[120px] rounded-full" />
-      </div>
-
-      {/* Centered Luxury Card */}
-      <div className="relative w-full max-w-[480px] rounded-[32px] border border-white/10 dark:border-white/10 bg-[#0b101e]/90 dark:bg-[#0b101e]/90 backdrop-blur-2xl shadow-2xl p-7 sm:p-9 overflow-hidden space-y-6">
-        {/* Top Aurora Vertical Light Rays Glow (as in user screenshot) */}
-        <div className="absolute top-0 inset-x-0 h-44 overflow-hidden pointer-events-none z-0">
-          <div className="absolute -top-16 left-1/2 -translate-x-1/2 w-80 h-32 bg-primary/25 blur-3xl rounded-full" />
-          <div className="absolute top-0 inset-x-0 h-32 bg-[radial-gradient(ellipse_at_top,hsla(var(--primary)/0.22),transparent_75%)]" />
-          <div
-            className="absolute inset-0 opacity-25 mix-blend-screen"
-            style={{
-              backgroundImage: `repeating-linear-gradient(90deg, transparent, transparent 16px, hsla(var(--primary)/0.5) 17px, transparent 18px)`,
-              maskImage: `linear-gradient(to bottom, black 25%, transparent 90%)`,
-              WebkitMaskImage: `linear-gradient(to bottom, black 25%, transparent 90%)`,
-            }}
-          />
-        </div>
-
-        {/* Content Container */}
-        <div className="relative z-10 w-full space-y-6">
+    <AuthUI mode="signup">
+        <div className="relative z-10 w-full max-w-lg space-y-6">
           {/* Header */}
           {!state?.success && (
             <div className="flex flex-col items-center text-center space-y-2">
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/[0.04] border border-white/10 shadow-inner mb-1">
-                <div className="size-6 rounded-lg bg-primary/20 border border-primary/40 flex items-center justify-center text-primary">
-                  <GraduationCap className="size-3.5 stroke-[2.2]" />
-                </div>
-                <span className="text-sm font-black text-foreground tracking-tight" dir="ltr">
-                  STUDY<span className="text-primary font-black">++</span>
-                </span>
-              </div>
-
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-foreground">
                 إنشاء حساب جديد
               </h1>
@@ -147,7 +116,7 @@ export default function SignupPage() {
           {/* Success: Email confirmation screen */}
           {state?.success ? (
             <div className="space-y-6 text-center animate-in fade-in zoom-in-95 duration-300">
-              <div className="relative mx-auto size-20 rounded-3xl bg-gradient-to-tr from-emerald-500/20 to-primary/20 border border-emerald-500/30 flex items-center justify-center text-emerald-500 shadow-xl shadow-emerald-500/10">
+              <div className="relative mx-auto size-20 rounded-2xl bg-primary/10 border border-primary/30 flex items-center justify-center text-primary">
                 <Mail className="size-10 stroke-[1.7]" />
                 <span className="absolute -top-1 -end-1 flex size-5">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
@@ -167,12 +136,12 @@ export default function SignupPage() {
                 <p className="text-xs text-muted-foreground leading-relaxed">
                   أرسلنا رابط تأكيد وتفعيل الحساب إلى البريد الإلكتروني التالي:
                 </p>
-                <div className="p-3 rounded-2xl bg-white/[0.04] border border-white/10 font-mono text-primary font-bold text-xs sm:text-sm break-all select-all">
+                <div className="p-3 rounded-xl bg-background border border-border font-mono text-primary font-bold text-xs sm:text-sm break-all select-all">
                   {state.email || emailInput || "بريدك الإلكتروني المسجل"}
                 </div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/10 text-start space-y-2.5 text-xs text-muted-foreground">
+              <div className="p-4 rounded-xl bg-muted/40 border border-border text-start space-y-2.5 text-xs text-muted-foreground">
                 <div className="flex items-start gap-2.5">
                   <span className="size-5 rounded-full bg-primary/20 text-primary font-bold flex items-center justify-center shrink-0 mt-0.5 text-[11px]">
                     1
@@ -197,7 +166,7 @@ export default function SignupPage() {
 
               <div className="space-y-2.5 pt-1">
                 <Link href="/login" className="block w-full">
-                  <Button className="w-full h-12 rounded-2xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-sm shadow-[0_0_25px_rgba(99,102,241,0.4)] gap-2 cursor-pointer">
+                  <Button className="w-full h-12 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-sm shadow-sm gap-2 cursor-pointer">
                     <CheckCircle2 className="size-4" />
                     <span>الانتقال لصفحة تسجيل الدخول</span>
                   </Button>
@@ -208,7 +177,7 @@ export default function SignupPage() {
                     href="https://mail.google.com"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="h-10 rounded-xl border border-white/10 bg-white/[0.03] hover:bg-white/[0.08] text-foreground text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    className="h-10 rounded-xl border border-input bg-background hover:bg-muted text-foreground text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                   >
                     <span>فتح Gmail</span>
                     <ExternalLink className="size-3 text-muted-foreground" />
@@ -217,7 +186,7 @@ export default function SignupPage() {
                     href="https://outlook.live.com"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="h-10 rounded-xl border border-white/10 bg-white/[0.03] hover:bg-white/[0.08] text-foreground text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    className="h-10 rounded-xl border border-input bg-background hover:bg-muted text-foreground text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                   >
                     <span>فتح Outlook</span>
                     <ExternalLink className="size-3 text-muted-foreground" />
@@ -232,7 +201,7 @@ export default function SignupPage() {
                 type="button"
                 onClick={handleGoogleSignUp}
                 disabled={isGoogleLoading || isPending}
-                className="w-full h-12 rounded-2xl border border-white/10 dark:border-white/10 bg-white/[0.04] hover:bg-white/[0.08] active:scale-[0.98] text-foreground text-xs sm:text-sm font-bold transition-all shadow-sm flex items-center justify-center gap-3 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                className="w-full h-12 rounded-xl border border-input bg-background hover:bg-muted active:scale-[0.99] text-foreground text-xs sm:text-sm font-bold transition-colors flex items-center justify-center gap-3 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {isGoogleLoading ? (
                   <Loader2 className="size-4.5 animate-spin text-muted-foreground" />
@@ -263,8 +232,8 @@ export default function SignupPage() {
 
               {/* Divider */}
               <div className="relative flex items-center justify-center">
-                <div className="w-full border-t border-white/10 dark:border-white/10" />
-                <span className="absolute bg-[#0b101e] px-3 text-xs text-muted-foreground/70 font-medium">
+                <div className="w-full border-t border-border" />
+                <span className="absolute bg-card px-3 text-xs text-muted-foreground font-medium">
                   أو بإدخال البيانات يدوياً
                 </span>
               </div>
@@ -287,7 +256,7 @@ export default function SignupPage() {
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
                     placeholder="أحمد محمد علي"
-                    className="w-full h-12 rounded-2xl border border-white/10 dark:border-white/10 bg-white/[0.03] px-4 text-sm placeholder:text-muted-foreground/40 text-foreground focus:outline-none focus:border-primary/80 focus:ring-2 focus:ring-primary/25 transition-all text-start"
+                    className="w-full h-12 rounded-xl border border-input bg-background px-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25 transition-colors text-start"
                   />
                 </div>
 
@@ -307,7 +276,7 @@ export default function SignupPage() {
                     autoComplete="email"
                     placeholder="student@example.com"
                     dir="ltr"
-                    className="w-full h-12 rounded-2xl border border-white/10 dark:border-white/10 bg-white/[0.03] px-4 text-sm placeholder:text-muted-foreground/40 text-foreground focus:outline-none focus:border-primary/80 focus:ring-2 focus:ring-primary/25 transition-all text-start"
+                    className="w-full h-12 rounded-xl border border-input bg-background px-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25 transition-colors text-start"
                   />
                 </div>
 
@@ -328,13 +297,12 @@ export default function SignupPage() {
                       autoComplete="new-password"
                       placeholder="••••••••"
                       dir="ltr"
-                      className="w-full h-12 rounded-2xl border border-white/10 dark:border-white/10 bg-white/[0.03] px-4 pe-12 text-sm placeholder:text-muted-foreground/40 text-foreground focus:outline-none focus:border-primary/80 focus:ring-2 focus:ring-primary/25 transition-all text-start"
+                      className="w-full h-12 rounded-xl border border-input bg-background px-4 pe-12 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25 transition-colors text-start"
                     />
                     <button
                       type="button"
-                      tabIndex={-1}
                       onClick={() => setShowPassword((p) => !p)}
-                      className="absolute top-1/2 -translate-y-1/2 end-3 text-muted-foreground/70 hover:text-foreground p-1 transition-colors cursor-pointer"
+                      className="absolute top-1/2 -translate-y-1/2 end-1 flex size-10 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                       aria-label={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
                     >
                       {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
@@ -362,19 +330,18 @@ export default function SignupPage() {
                       autoComplete="new-password"
                       placeholder="••••••••"
                       dir="ltr"
-                      className={`w-full h-12 rounded-2xl border bg-white/[0.03] px-4 pe-12 text-sm placeholder:text-muted-foreground/40 text-foreground focus:outline-none transition-all text-start ${
+                      className={`w-full h-12 rounded-xl border bg-background px-4 pe-12 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none transition-all text-start ${
                         isMatch
-                          ? "border-emerald-500/70 focus:ring-2 focus:ring-emerald-500/30"
+                          ? "border-success/70 focus:ring-2 focus:ring-success/30"
                           : isMismatch
                           ? "border-destructive/70 focus:ring-2 focus:ring-destructive/30"
-                          : "border-white/10 focus:border-primary/80 focus:ring-2 focus:ring-primary/25"
+                          : "border-input focus:border-primary focus:ring-2 focus:ring-primary/25"
                       }`}
                     />
                     <button
                       type="button"
-                      tabIndex={-1}
                       onClick={() => setShowConfirmPassword((p) => !p)}
-                      className="absolute top-1/2 -translate-y-1/2 end-3 text-muted-foreground/70 hover:text-foreground p-1 transition-colors cursor-pointer"
+                      className="absolute top-1/2 -translate-y-1/2 end-1 flex size-10 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                       aria-label={showConfirmPassword ? "إخفاء تأكيد كلمة المرور" : "إظهار تأكيد كلمة المرور"}
                     >
                       {showConfirmPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
@@ -416,7 +383,7 @@ export default function SignupPage() {
                       value={university}
                       onChange={(e) => setUniversity(e.target.value)}
                       placeholder="جامعة الأقصر"
-                      className="w-full h-11 rounded-2xl border border-white/10 bg-white/[0.03] px-3 text-xs placeholder:text-muted-foreground/40 text-foreground focus:outline-none focus:border-primary/80 focus:ring-2 focus:ring-primary/25 transition-all text-start"
+                      className="w-full h-11 rounded-xl border border-input bg-background px-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25 transition-colors text-start"
                     />
                   </div>
 
@@ -428,10 +395,10 @@ export default function SignupPage() {
                       id="level-select"
                       value={selectedLevel}
                       onChange={(e) => setSelectedLevel(e.target.value)}
-                      className="w-full h-11 rounded-2xl border border-white/10 bg-[#0b101e] px-3 text-xs text-foreground focus:outline-none focus:border-primary/80 focus:ring-2 focus:ring-primary/25 transition-all cursor-pointer text-start"
+                      className="w-full h-11 rounded-xl border border-input bg-background px-3 text-xs text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25 transition-colors cursor-pointer text-start"
                     >
                       {LEVEL_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value} className="bg-[#0b101e] text-foreground">
+                        <option key={opt.value} value={opt.value} className="bg-card text-foreground">
                           {opt.label}
                         </option>
                       ))}
@@ -443,7 +410,7 @@ export default function SignupPage() {
                 <button
                   type="submit"
                   disabled={isPending || (confirmPassword.length > 0 && !isMatch) || percentage < 40}
-                  className="w-full h-12 rounded-2xl bg-primary hover:bg-primary/90 active:scale-[0.98] text-primary-foreground font-bold text-sm sm:text-base transition-all shadow-[0_0_25px_rgba(99,102,241,0.4)] hover:shadow-[0_0_35px_rgba(99,102,241,0.55)] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed mt-2 pt-0.5"
+                  className="w-full h-12 rounded-xl bg-primary hover:bg-primary/90 active:scale-[0.99] text-primary-foreground font-bold text-sm sm:text-base transition-colors shadow-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed mt-2 pt-0.5"
                 >
                   {isPending ? (
                     <>
@@ -469,7 +436,6 @@ export default function SignupPage() {
             </>
           )}
         </div>
-      </div>
-    </div>
+    </AuthUI>
   )
 }

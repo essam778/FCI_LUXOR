@@ -6,10 +6,7 @@ import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import {
   BookOpen,
-  Layers,
   Search,
-  FileText,
-  Play,
   ArrowRight,
   Monitor,
   Code2,
@@ -26,6 +23,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
   ACADEMIC_YEARS,
+  countCourseQuestions,
   type Course,
 } from "@/data/coursesData"
 import { isFreeTrialCourse } from "@/lib/subscriptionUtils"
@@ -143,10 +141,10 @@ export function CoursesExplorer({
     })
   }, [allCourses, searchQuery])
 
-  // Render a Single Course Card linking directly to the dedicated course page
+  // Render a course-register card linking directly to the dedicated course page
   const renderCourseItem = (course: Course) => {
     const CourseIcon = getCourseIcon(course.code)
-    const totalTopics = course.lectures.reduce((acc, lec) => acc + (lec.topics?.length || 0), 0)
+    const totalQuestions = countCourseQuestions(course.lectures)
     const totalLecs = course.lectures.length
     const totalVids = course.lectures.reduce(
       (acc, l) => acc + (l.videos?.length || (l.videoUrl ? 1 : 0)),
@@ -157,18 +155,6 @@ export function CoursesExplorer({
       0
     )
     const parsed = parseCourseTitle(course.title)
-    const coverImg =
-      course.imageUrl ||
-      "https://images.unsplash.com/photo-1518770660439-4636190af475?w=800&auto=format&fit=crop&q=80"
-
-    const levelText =
-      course.level === 1
-        ? "الفرقة الأولى"
-        : course.level === 2
-        ? "الفرقة الثانية"
-        : course.level === 3
-        ? "الفرقة الثالثة"
-        : "الفرقة الرابعة"
 
     const semText = course.semester === 1 ? "الترم الأول" : "الترم الثاني"
 
@@ -183,108 +169,60 @@ export function CoursesExplorer({
       <Link
         key={course.id}
         href={`/courses/${course.slug || course.id}`}
-        className="rounded-3xl border border-border/80 bg-card/80 backdrop-blur-md overflow-hidden shadow-sm hover:shadow-2xl hover:border-primary/60 transition-all duration-300 group flex flex-col justify-between text-start cursor-pointer hover:-translate-y-1.5"
+        className="group grid grid-cols-[76px_minmax(0,1fr)] sm:grid-cols-[104px_minmax(0,1fr)_auto] items-center gap-3 sm:gap-4 rounded-xl border border-border bg-card p-3 sm:p-4 text-start transition-colors hover:border-primary/60 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <div>
-          {/* 1. Course Cover Image */}
-          <div className="h-44 sm:h-52 w-full relative overflow-hidden bg-muted">
+        <div className="relative aspect-square w-full overflow-hidden rounded-lg border border-border bg-muted text-primary flex items-center justify-center shrink-0">
+          {course.imageUrl ? (
             <Image
-              src={coverImg}
-              alt={parsed.ar || course.title}
+              src={course.imageUrl}
+              alt={`${parsed.ar} - صورة المقرر`}
               fill
-              className="object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
-              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+              sizes="(max-width: 640px) 76px, 104px"
+              className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
             />
-            {/* Gradient Overlay */}
-            <div className="absolute inset-0 bg-gradient-to-t from-card via-card/35 to-black/25" />
+          ) : (
+            <CourseIcon className="size-7 stroke-[1.8]" />
+          )}
+        </div>
 
-            {/* Badges on Image */}
-            <div className="absolute top-3.5 start-3.5 end-3.5 flex items-center justify-between gap-2 flex-wrap">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="font-mono text-xs font-black px-2.5 py-1 rounded-lg bg-primary text-primary-foreground shadow-sm">
-                  {course.code}
-                </span>
-                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-card/90 backdrop-blur-md border border-border text-foreground shadow-xs">
-                  {levelText}
-                </span>
-                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-card/90 backdrop-blur-md border border-border text-foreground shadow-xs">
-                  {semText}
-                </span>
-              </div>
-
-              {isSubscribed ? (
-                <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 backdrop-blur-md">
-                  معتمد ومتاح
-                </span>
-              ) : isFree ? (
-                <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-emerald-500/25 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40 backdrop-blur-md flex items-center gap-1">
-                  <Zap className="size-3" />
-                  متاح مجاناً للتجربة
-                </span>
-              ) : (
-                <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30 backdrop-blur-md flex items-center gap-1">
-                  <Lock className="size-3" />
-                  يتطلب تفعيل (30 ج.م)
-                </span>
-              )}
-            </div>
-
-            {/* Floating Course Icon */}
-            <div className="absolute bottom-3 start-4 flex items-center gap-2">
-              <div className="size-11 rounded-2xl bg-card/90 backdrop-blur-md border border-border text-primary flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
-                <CourseIcon className="size-5 stroke-[2.2]" />
-              </div>
-            </div>
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h3 className="text-sm sm:text-base font-bold text-foreground group-hover:text-primary transition-colors leading-snug">
+              {parsed.ar}
+            </h3>
+            <span className="text-[10px] text-muted-foreground">{semText}</span>
           </div>
-
-          {/* 2. Course Body Content */}
-          <div className="p-5 sm:p-6 space-y-3">
-            <div className="space-y-1">
-              <h3 className="text-base sm:text-lg font-black text-foreground group-hover:text-primary transition-colors leading-snug line-clamp-1">
-                {parsed.ar}
-              </h3>
-              {parsed.en && (
-                <p dir="ltr" className="text-xs font-mono font-medium text-muted-foreground text-start truncate">
-                  {parsed.en}
-                </p>
-              )}
-            </div>
-
-            <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2">
-              {course.description}
+          {parsed.en && (
+            <p dir="ltr" className="text-xs font-mono text-muted-foreground text-start truncate">
+              {parsed.en}
             </p>
-
-            {/* Metrics Row */}
-            <div className="pt-2 flex items-center gap-2.5 sm:gap-3 text-xs text-muted-foreground flex-wrap border-t border-border/50">
-              <span className="inline-flex items-center gap-1.5 font-bold">
-                <Layers className="size-3.5 text-primary" />
-                <span className="text-foreground">{totalLecs}</span> محاضرات
-              </span>
-              <span>•</span>
-              <span className="inline-flex items-center gap-1.5 font-bold">
-                <FileText className="size-3.5 text-emerald-500" />
-                <span className="text-foreground">{totalTopics}</span> موضوعات
-              </span>
-              <span>•</span>
-              <span className="inline-flex items-center gap-1.5 font-bold">
-                <Play className="size-3.5 text-sky-500" />
-                <span className="text-foreground">{totalVids}</span> فيديوهات
-              </span>
-              <span>•</span>
-              <span className="inline-flex items-center gap-1.5 font-bold">
-                <FileText className="size-3.5 text-amber-500" />
-                <span className="text-foreground">{totalPdfs}</span> سلايدات
-              </span>
-            </div>
+          )}
+          <p className="text-[11px] text-muted-foreground leading-relaxed line-clamp-1">
+            {course.description}
+          </p>
+          <div className="flex flex-wrap gap-x-3 gap-y-1 pt-1 text-[10px] text-muted-foreground">
+            <span><strong className="font-mono text-foreground">{totalLecs}</strong> محاضرات</span>
+            <span><strong className="font-mono text-foreground">{totalQuestions}</strong> أسئلة</span>
+            <span><strong className="font-mono text-foreground">{totalVids}</strong> فيديوهات</span>
+            <span><strong className="font-mono text-foreground">{totalPdfs}</strong> ملفات</span>
           </div>
         </div>
 
-        {/* 3. Action Button (Direct Link to Course Page) */}
-        <div className="p-5 pt-0">
-          <div className="w-full h-10 rounded-xl bg-primary/10 border border-primary/20 text-primary group-hover:bg-primary group-hover:text-primary-foreground font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shadow-xs">
-            <span>دخول المادة ودراسة المحاضرات</span>
-            <ArrowRight className="size-4 rtl:rotate-0 rotate-180 group-hover:-translate-x-1 transition-transform" />
-          </div>
+        <div className="col-span-2 sm:col-span-1 flex items-center justify-between sm:justify-end gap-3 sm:min-w-44 sm:ps-2">
+          {isSubscribed ? (
+            <span className="text-[10px] font-bold text-primary">معتمد ومتاح</span>
+          ) : isFree ? (
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-primary">
+              <Zap className="size-3" />
+              متاح مجاناً للتجربة
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-register-amber">
+              <Lock className="size-3" />
+              يتطلب تفعيل (30 ج.م)
+            </span>
+          )}
+          <ArrowRight className="size-4 text-muted-foreground rtl:rotate-0 rotate-180 group-hover:text-primary transition-colors" />
         </div>
       </Link>
     )
@@ -306,7 +244,7 @@ export function CoursesExplorer({
 
       {/* Subscription & Paywall Info Banner */}
       {!(userRole === "admin" || userRole === "editor" || subscriptionStatus === "active" || subscriptionStatus === "lifetime") && (
-        <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-primary/10 via-card to-card border border-primary/20 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-start">
+        <div className="p-4 sm:p-5 rounded-2xl bg-card border border-border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-start">
           <div className="flex items-center gap-3.5">
             <div className="size-11 rounded-2xl bg-primary/15 text-primary flex items-center justify-center shrink-0">
               <ShieldCheck className="size-5" />
@@ -316,7 +254,7 @@ export function CoursesExplorer({
                 <h4 className="text-xs sm:text-sm font-black text-foreground">
                   تفعيل كافة المقررات بـ 30 جنيه مصري فقط
                 </h4>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-500 border border-emerald-500/30">
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-success/10 text-success border border-success/30">
                   مقرر الإلكترونيات متاح مجاناً للتجربة
                 </span>
               </div>
@@ -347,7 +285,7 @@ export function CoursesExplorer({
           placeholder="ابحث عن مادة، كود (CS101)، محاضرة، أو موضوع محدد..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          className="ps-10 bg-card/80 backdrop-blur-md border-border/80 h-10 rounded-xl text-xs sm:text-sm"
+          className="ps-10 bg-card border-border h-10 rounded-xl text-xs sm:text-sm"
         />
         {searchQuery && (
           <button
@@ -386,7 +324,7 @@ export function CoursesExplorer({
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
               {searchResults.map((course) => renderCourseItem(course))}
             </div>
           )}
@@ -404,7 +342,7 @@ export function CoursesExplorer({
             {/* Box 1: Semester 1 */}
             <Link
               href="/courses?semester=1"
-              className="group rounded-3xl border border-border/80 bg-card/80 backdrop-blur-md p-6 sm:p-7 shadow-sm hover:border-primary/50 hover:shadow-xl transition-all cursor-pointer text-start space-y-4 relative overflow-hidden block"
+              className="group rounded-2xl border border-border bg-card p-5 sm:p-6 hover:border-primary/50 transition-colors cursor-pointer text-start space-y-4 block"
             >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-mono font-bold text-muted-foreground">
@@ -452,7 +390,7 @@ export function CoursesExplorer({
             {/* Box 2: Semester 2 */}
             <Link
               href="/courses?semester=2"
-              className="group rounded-3xl border border-border/80 bg-card/80 backdrop-blur-md p-6 sm:p-7 shadow-sm hover:border-primary/50 hover:shadow-xl transition-all cursor-pointer text-start space-y-4 relative overflow-hidden block"
+              className="group rounded-2xl border border-border bg-card p-5 sm:p-6 hover:border-primary/50 transition-colors cursor-pointer text-start space-y-4 block"
             >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-mono font-bold text-muted-foreground">
@@ -576,7 +514,7 @@ export function CoursesExplorer({
             </div>
           ) : (
             /* Grid of Course Cards (Each Card links directly to /courses/[courseSlug]) */
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
               {displayedCourses.map((course) => renderCourseItem(course))}
             </div>
           )}

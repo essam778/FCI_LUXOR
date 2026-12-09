@@ -98,7 +98,7 @@ export default async function RootLayout({
       className={`${alexandria.variable} ${jetbrainsMono.variable}`}
     >
       <body className="min-h-screen flex flex-col font-sans bg-background text-foreground antialiased overflow-x-hidden w-full max-w-full">
-        <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+        <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
           <SingleDeviceEnforcer />
           <KineticGrid className="min-h-screen flex flex-col w-full">
             <Navbar initialUser={user} initialDisplayName={userDisplayName} />

@@ -133,7 +133,7 @@ export function AdminSubscriptionsTab({ onStatusMessage }: AdminSubscriptionsTab
         setRequests((prev) =>
           prev.map((r) => (r.id === item.id ? { ...r, status: "approved" as const } : r))
         )
-        onStatusMessage(`✅ Subscription successfully activated for "${studentName}"!`)
+        onStatusMessage(`Subscription successfully activated for "${studentName}"!`)
       } else {
         alert(res.error || "Failed to approve payment request.")
       }
@@ -187,7 +187,7 @@ export function AdminSubscriptionsTab({ onStatusMessage }: AdminSubscriptionsTab
       const res = await manuallyActivateUserByEmailOrIdAction(manualIdentifier)
       if (res.success && res.user) {
         const name = res.user.display_name || res.user.email || "Student"
-        onStatusMessage(`⚡ Account for "${name}" is now fully activated!`)
+        onStatusMessage(`Account for "${name}" is now fully activated!`)
         alert(`Success! Account "${name}" (${res.user.email}) has been activated with unlimited course access.`)
         setManualIdentifier("")
         loadRequests()

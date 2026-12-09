@@ -8,7 +8,7 @@ export interface CreateNotificationParams {
   title: string
   message: string
   link?: string
-  target_type?: "all" | "level" | "user"
+  target_type: "all" | "level" | "user"
   target_user_id?: string | null
   target_user_name?: string | null
   target_level?: number | null
@@ -36,7 +36,7 @@ export async function dispatchRealNotification({
   title,
   message,
   link = "/courses",
-  target_type = "all",
+  target_type,
   target_user_id = null,
   target_user_name = null,
   target_level = null,
@@ -48,6 +48,19 @@ export async function dispatchRealNotification({
 
   if (!cleanTitle || !cleanMessage) {
     return { success: false, error: "العنوان والرسالة مطلوبان" }
+  }
+
+  if (!["all", "level", "user"].includes(target_type)) {
+    return { success: false, error: "نوع المستلمين غير صالح" }
+  }
+  if (target_type === "user" && !target_user_id) {
+    return { success: false, error: "يجب تحديد الطالب المستهدف" }
+  }
+  if (
+    target_type === "level" &&
+    (!Number.isInteger(target_level) || target_level === null || target_level < 1 || target_level > 4)
+  ) {
+    return { success: false, error: "يجب تحديد فرقة دراسية صالحة" }
   }
 
   try {

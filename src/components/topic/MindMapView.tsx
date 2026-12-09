@@ -177,7 +177,7 @@ export function MindMapView({ title, nodes, mindmapMd }: MindMapViewProps) {
       >
         <div className="flex flex-col items-center gap-6 max-w-full">
           {/* Central Root Node */}
-          <div className="px-5 py-3 rounded-2xl bg-gradient-to-r from-primary/90 to-primary text-primary-foreground font-black text-sm sm:text-base shadow-lg shadow-primary/20 ring-2 ring-primary/40 text-center">
+          <div className="px-5 py-3 rounded-xl bg-primary text-primary-foreground font-black text-sm sm:text-base text-center">
             {title}
           </div>
 

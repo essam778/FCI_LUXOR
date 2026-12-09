@@ -38,7 +38,7 @@ export default async function HomePage() {
                   <br />
                   افهم بعمق.
                   <br />
-                  <span className="text-primary bg-gradient-to-r from-primary to-primary/80 bg-clip-text text-transparent">
+                  <span className="text-primary">
                     تفوّق في الامتحان.
                   </span>
                 </h1>
@@ -103,23 +103,23 @@ export default async function HomePage() {
                     <span className="text-primary font-bold">int</span> low = 0, high = arr.size() - 1;
                   </div>
                   <div className="ps-4">
-                    <span className="text-indigo-400 font-bold">while</span> (low &lt;= high) &#123;
+                    <span className="text-register-blue font-bold">while</span> (low &lt;= high) &#123;
                   </div>
                   <div className="ps-8">
                     <span className="text-primary font-bold">int</span> mid = low + (high - low) / 2;
                   </div>
-                  <div className="ps-8 text-amber-300">
-                    <span className="text-indigo-400 font-bold">if</span> (arr[mid] == target) <span className="text-indigo-400 font-bold">return</span> mid;
+                  <div className="ps-8 text-register-amber">
+                    <span className="text-register-blue font-bold">if</span> (arr[mid] == target) <span className="text-register-blue font-bold">return</span> mid;
                   </div>
                   <div className="ps-8">
-                    <span className="text-indigo-400 font-bold">else if</span> (arr[mid] &lt; target) low = mid + 1;
+                    <span className="text-register-blue font-bold">else if</span> (arr[mid] &lt; target) low = mid + 1;
                   </div>
                   <div className="ps-8">
-                    <span className="text-indigo-400 font-bold">else</span> high = mid - 1;
+                    <span className="text-register-blue font-bold">else</span> high = mid - 1;
                   </div>
                   <div className="ps-4">&#125;</div>
                   <div className="ps-4">
-                    <span className="text-indigo-400 font-bold">return</span> -1; <span className="text-muted-foreground/60">{"// O(log n) Time"}</span>
+                    <span className="text-register-blue font-bold">return</span> -1; <span className="text-muted-foreground/60">{"// O(log n) Time"}</span>
                   </div>
                   <div>&#125;</div>
                 </div>
@@ -206,12 +206,12 @@ export default async function HomePage() {
       {/* Final CTA Section */}
       <section className="w-full py-16 sm:py-24 bg-transparent">
         <div className="container mx-auto px-4 sm:px-6 max-w-4xl">
-          <div className="rounded-3xl border-2 border-primary/40 bg-gradient-to-b from-primary/20 via-card/85 to-card/95 backdrop-blur-xl p-8 sm:p-12 text-center space-y-6 shadow-2xl relative overflow-hidden ring-1 ring-primary/20">
+          <div className="rounded-2xl border border-border bg-card p-8 sm:p-12 text-center space-y-6 shadow-lg relative overflow-hidden">
             <div className="space-y-3">
               <h2 className="text-2xl sm:text-4xl font-black tracking-tight leading-tight text-foreground">
                 عندك امتحان قادم؟
                 <br />
-                <span className="text-primary bg-gradient-to-r from-primary to-primary/80 bg-clip-text text-transparent">
+                <span className="text-primary">
                   ابدأ المذاكرة والتنظيم من الآن.
                 </span>
               </h2>

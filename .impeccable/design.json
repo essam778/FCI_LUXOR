@@ -1,0 +1,295 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-09T12:09:00Z",
+  "title": "Design System: STUDY++ Course Register",
+  "extensions": {
+    "colorMeta": {
+      "midnight-ink": {
+        "role": "neutral",
+        "displayName": "Midnight Ink",
+        "tonalRamp": [
+          "oklch(12% 0.02 204)",
+          "oklch(22% 0.025 204)",
+          "oklch(32% 0.03 204)",
+          "oklch(42% 0.035 204)",
+          "oklch(52% 0.035 204)",
+          "oklch(63% 0.03 204)",
+          "oklch(76% 0.02 204)",
+          "oklch(95% 0.008 204)"
+        ]
+      },
+      "course-surface": {
+        "role": "neutral",
+        "displayName": "Course Surface",
+        "tonalRamp": [
+          "oklch(15% 0.025 204)",
+          "oklch(25% 0.03 204)",
+          "oklch(35% 0.035 204)",
+          "oklch(45% 0.04 204)",
+          "oklch(56% 0.04 204)",
+          "oklch(67% 0.035 204)",
+          "oklch(80% 0.025 204)",
+          "oklch(95% 0.008 204)"
+        ]
+      },
+      "register-surface": {
+        "role": "neutral",
+        "displayName": "Register Surface",
+        "tonalRamp": [
+          "oklch(18% 0.025 204)",
+          "oklch(28% 0.03 204)",
+          "oklch(38% 0.035 204)",
+          "oklch(48% 0.04 204)",
+          "oklch(59% 0.04 204)",
+          "oklch(70% 0.035 204)",
+          "oklch(82% 0.025 204)",
+          "oklch(95% 0.008 204)"
+        ]
+      },
+      "paper-text": {
+        "role": "neutral",
+        "displayName": "Paper Text",
+        "tonalRamp": [
+          "oklch(15% 0.012 185)",
+          "oklch(24% 0.015 185)",
+          "oklch(34% 0.018 185)",
+          "oklch(44% 0.02 185)",
+          "oklch(55% 0.02 185)",
+          "oklch(66% 0.018 185)",
+          "oklch(79% 0.014 185)",
+          "oklch(95% 0.006 185)"
+        ]
+      },
+      "quiet-text": {
+        "role": "neutral",
+        "displayName": "Quiet Text",
+        "tonalRamp": [
+          "oklch(15% 0.015 194)",
+          "oklch(24% 0.018 194)",
+          "oklch(34% 0.022 194)",
+          "oklch(44% 0.025 194)",
+          "oklch(55% 0.025 194)",
+          "oklch(66% 0.022 194)",
+          "oklch(79% 0.016 194)",
+          "oklch(95% 0.006 194)"
+        ]
+      },
+      "study-teal": {
+        "role": "primary",
+        "displayName": "Study Teal",
+        "tonalRamp": [
+          "oklch(15% 0.025 170)",
+          "oklch(24% 0.04 170)",
+          "oklch(34% 0.06 170)",
+          "oklch(44% 0.08 170)",
+          "oklch(55% 0.1 170)",
+          "oklch(66% 0.09 170)",
+          "oklch(79% 0.06 170)",
+          "oklch(95% 0.015 170)"
+        ]
+      },
+      "teal-ink": {
+        "role": "neutral",
+        "displayName": "Teal Ink",
+        "tonalRamp": [
+          "oklch(15% 0.025 173)",
+          "oklch(24% 0.04 173)",
+          "oklch(34% 0.06 173)",
+          "oklch(44% 0.08 173)",
+          "oklch(55% 0.1 173)",
+          "oklch(66% 0.09 173)",
+          "oklch(79% 0.06 173)",
+          "oklch(95% 0.015 173)"
+        ]
+      },
+      "information-blue": {
+        "role": "secondary",
+        "displayName": "Information Blue",
+        "tonalRamp": [
+          "oklch(15% 0.025 202)",
+          "oklch(24% 0.04 202)",
+          "oklch(34% 0.06 202)",
+          "oklch(44% 0.08 202)",
+          "oklch(55% 0.1 202)",
+          "oklch(66% 0.09 202)",
+          "oklch(79% 0.06 202)",
+          "oklch(95% 0.015 202)"
+        ]
+      },
+      "caution-amber": {
+        "role": "tertiary",
+        "displayName": "Caution Amber",
+        "tonalRamp": [
+          "oklch(15% 0.025 42)",
+          "oklch(24% 0.04 42)",
+          "oklch(34% 0.06 42)",
+          "oklch(44% 0.08 42)",
+          "oklch(55% 0.1 42)",
+          "oklch(66% 0.09 42)",
+          "oklch(79% 0.06 42)",
+          "oklch(95% 0.015 42)"
+        ]
+      },
+      "register-border": {
+        "role": "neutral",
+        "displayName": "Register Border",
+        "tonalRamp": [
+          "oklch(15% 0.02 202)",
+          "oklch(24% 0.025 202)",
+          "oklch(34% 0.03 202)",
+          "oklch(44% 0.035 202)",
+          "oklch(55% 0.035 202)",
+          "oklch(66% 0.03 202)",
+          "oklch(79% 0.02 202)",
+          "oklch(95% 0.008 202)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Alexandria Display",
+        "purpose": "Arabic page and section headings."
+      },
+      "body": {
+        "displayName": "Alexandria",
+        "purpose": "Arabic interface copy and course content."
+      },
+      "technical": {
+        "displayName": "JetBrains Mono",
+        "purpose": "Code, course identifiers, and technical values."
+      }
+    },
+    "shadows": [
+      {
+        "name": "teal-card-hover",
+        "value": "0 12px 30px -10px hsla(var(--primary) / 0.15)",
+        "purpose": "Subtle hover separation for interactive cards."
+      },
+      {
+        "name": "primary-action-hover",
+        "value": "0 8px 24px -4px hsla(var(--primary) / 0.35)",
+        "purpose": "Brief emphasis on a hovered primary action."
+      }
+    ],
+    "motion": [
+      {
+        "name": "interaction-ease",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Short hover and state transitions."
+      },
+      {
+        "name": "button-feedback",
+        "value": "150ms",
+        "purpose": "Responsive button hover and press feedback."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "High-contrast action for the next clear study step.",
+      "html": "<button class=\"ds-button-primary\" dir=\"rtl\">استكشف المقررات</button>",
+      "css": ".ds-button-primary { background: var(--color-primary); color: var(--color-primary-foreground); min-height: 44px; padding: 10px 16px; border: 0; border-radius: var(--radius-lg); font-family: var(--font-sans); font-size: 14px; font-weight: 700; cursor: pointer; transition: filter 150ms, transform 150ms; } .ds-button-primary:hover { filter: brightness(1.05); } .ds-button-primary:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; } .ds-button-primary:active { transform: scale(0.98); }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Secondary action that stays visually quiet beside the primary action.",
+      "html": "<button class=\"ds-button-outline\" dir=\"rtl\">بنك مراجعة أخطائي</button>",
+      "css": ".ds-button-outline { background: var(--color-card); color: var(--color-foreground); min-height: 40px; padding: 8px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-md); font-family: var(--font-sans); font-size: 13px; font-weight: 700; cursor: pointer; transition: border-color 150ms, background 150ms; } .ds-button-outline:hover { border-color: var(--color-primary); background: var(--color-muted); } .ds-button-outline:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; }"
+    },
+    {
+      "name": "Course Search",
+      "kind": "input",
+      "refersTo": "search-input",
+      "description": "Search field for course, lecture, and topic discovery.",
+      "html": "<input class=\"ds-search-input\" type=\"search\" dir=\"rtl\" aria-label=\"ابحث عن مقرر أو موضوع\" placeholder=\"ابحث عن مقرر أو موضوع...\">",
+      "css": ".ds-search-input { width: 100%; min-height: 42px; padding: 10px 14px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-card); color: var(--color-foreground); font-family: var(--font-sans); font-size: 14px; } .ds-search-input::placeholder { color: var(--color-muted-foreground); } .ds-search-input:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; }"
+    },
+    {
+      "name": "Course Card",
+      "kind": "card",
+      "refersTo": "course-card",
+      "description": "Semester or course entry with title, metadata, and a clear destination.",
+      "html": "<article class=\"ds-course-card\" dir=\"rtl\"><span class=\"ds-course-meta\">Semester 1 · 7 مواد</span><h3>الفصل الدراسي الأول</h3><p>استعرض مقررات ومحاضرات الترم الأول</p><a href=\"#\">دخول مواد الترم الأول</a></article>",
+      "css": ".ds-course-card { padding: 20px; border: 1px solid var(--color-border); border-radius: 16px; background: var(--color-card); color: var(--color-foreground); font-family: var(--font-sans); transition: border-color 200ms, box-shadow 200ms; } .ds-course-card:hover { border-color: var(--color-primary); box-shadow: 0 12px 30px -10px hsla(var(--primary) / 0.15); } .ds-course-card h3 { margin: 12px 0 4px; font-size: 20px; font-weight: 800; } .ds-course-card p, .ds-course-meta { color: var(--color-muted-foreground); font-size: 12px; } .ds-course-card a { color: var(--color-primary); font-size: 13px; font-weight: 700; } .ds-course-card a:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; }"
+    },
+    {
+      "name": "Semester Chip",
+      "kind": "chip",
+      "refersTo": "semester-chip",
+      "description": "Compact neutral label for course counts and semester metadata.",
+      "html": "<span class=\"ds-semester-chip\" dir=\"rtl\">7 مواد</span>",
+      "css": ".ds-semester-chip { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 10px; border: 1px solid var(--color-border); border-radius: 9999px; background: var(--color-muted); color: var(--color-primary); font-family: var(--font-sans); font-size: 12px; font-weight: 700; }"
+    },
+    {
+      "name": "Lecture Register Row",
+      "kind": "custom",
+      "refersTo": "lecture-row",
+      "description": "Aligned lecture number, authored title, and study status in the course register.",
+      "html": "<button class=\"ds-lecture-row\" dir=\"rtl\"><span class=\"ds-lecture-number\">1</span><span class=\"ds-lecture-title\" dir=\"ltr\">Introduction to Electrostatics</span><span class=\"ds-lecture-state\">إتمام</span></button>",
+      "css": ".ds-lecture-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px 16px; border: 0; border-bottom: 1px solid var(--color-border); background: transparent; color: var(--color-foreground); text-align: start; font-family: var(--font-sans); cursor: pointer; transition: background 150ms; } .ds-lecture-row:hover, .ds-lecture-row:focus-visible { background: var(--color-muted); } .ds-lecture-row:focus-visible { outline: 2px solid var(--color-ring); outline-offset: -2px; } .ds-lecture-number { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border: 1px solid var(--color-border); border-radius: var(--radius-sm); color: var(--color-muted-foreground); font-size: 11px; font-weight: 800; } .ds-lecture-title { flex: 1; overflow: hidden; font-size: 14px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; } .ds-lecture-state { color: var(--color-muted-foreground); font-size: 12px; font-weight: 700; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Course Register / سجلّ المقررات",
+    "overview": "STUDY++ presents course material like a clear academic register: course identity first, followed by instructor-authored lecture titles, their order, and the next study action. The overall interface is dark and calm, with a precise teal signal for active study and primary actions.\n\nThe Arabic interface reads right to left while English technical titles and code retain their natural left-to-right direction. Responsive layouts preserve the same information hierarchy on phones and desktop; progress and mastery summaries belong on the student dashboard, while course pages stay focused on study materials and actions.",
+    "keyCharacteristics": [
+      "Dark, layered surfaces with restrained borders",
+      "Aligned course and lecture entries that are easy to scan",
+      "Teal emphasis reserved for active states and primary actions",
+      "Arabic-first RTL layout with correctly directed technical content"
+    ],
+    "rules": [
+      {
+        "name": "Keep Titles Authored",
+        "body": "Keep lecture titles verbatim; do not generate numbered prefixes.",
+        "section": "components"
+      },
+      {
+        "name": "Quiet Index",
+        "body": "Use primary teal for current actions and active states; keep other accents secondary.",
+        "section": "colors"
+      },
+      {
+        "name": "Flat Register",
+        "body": "Separate entries with fine borders and tonal surface shifts; reserve shadows for interaction.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep lecture titles exactly as entered by the instructor.",
+      "Do use teal consistently for primary actions and active study states.",
+      "Do keep progress and mastery summaries on the student dashboard.",
+      "Do preserve RTL reading order and LTR handling for code and technical identifiers.",
+      "Do retain visible keyboard focus and clear disabled states."
+    ],
+    "donts": [
+      "Don't add generated lecture prefixes or infer how an instructor grouped lectures.",
+      "Don't restore “عرض باقي التفاصيل” or move progress indicators back onto the course page.",
+      "Don't hide quizzes, mistake review, or completion actions while simplifying the layout.",
+      "Don't use decorative gradients or image-heavy cards to displace course and lecture information."
+    ]
+  }
+}

@@ -6,6 +6,11 @@ import { Pencil, Loader2, CheckCircle2, AlertCircle, X, Upload, Trash2, Camera }
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { updateProfile, type ProfileActionResult } from "@/lib/actions/profile"
+import {
+  AVATAR_OPTIONS,
+  DEFAULT_AVATAR_ID,
+  getAvatarOption,
+} from "./avatarOptions"
 
 interface EditProfileModalProps {
   userId?: string
@@ -14,8 +19,6 @@ interface EditProfileModalProps {
   currentUniversity: string
   currentAvatarUrl?: string | null
 }
-
-const AVATAR_OPTIONS = ["👨‍💻", "👩‍💻", "🚀", "⚡", "🎓", "🤖", "💡", "🧠"]
 
 export function EditProfileModal({
   userId,
@@ -26,31 +29,33 @@ export function EditProfileModal({
 }: EditProfileModalProps) {
   const [isOpen, setIsOpen] = React.useState(false)
   const fileInputRef = React.useRef<HTMLInputElement>(null)
-  const [uploadedImage, setUploadedImage] = React.useState<string | null>(() => {
-    if (currentAvatarUrl) return currentAvatarUrl
-    if (typeof window !== "undefined") {
-      if (userId) {
-        return localStorage.getItem(`fci_avatar_image_${userId}`)
-      }
-    }
-    return null
-  })
+  const [uploadedImage, setUploadedImage] = React.useState<string | null>(currentAvatarUrl || null)
+  const [selectedAvatar, setSelectedAvatar] = React.useState(DEFAULT_AVATAR_ID)
 
-  // Sync with currentAvatarUrl if it loads or changes
   React.useEffect(() => {
     if (currentAvatarUrl !== undefined) {
       setUploadedImage(currentAvatarUrl)
+      return
     }
-  }, [currentAvatarUrl])
 
-  const [selectedAvatar, setSelectedAvatar] = React.useState<string>(() => {
-    if (typeof window !== "undefined") {
-      if (userId) {
-        return localStorage.getItem(`fci_avatar_emoji_${userId}`) || "🎓"
+    if (userId) {
+      try {
+        setUploadedImage(localStorage.getItem(`fci_avatar_image_${userId}`))
+      } catch {
+        setUploadedImage(null)
       }
     }
-    return "🎓"
-  })
+  }, [currentAvatarUrl, userId])
+
+  React.useEffect(() => {
+    if (!userId) return
+    try {
+      const savedAvatar = localStorage.getItem(`fci_avatar_icon_${userId}`)
+      setSelectedAvatar(getAvatarOption(savedAvatar)?.id || DEFAULT_AVATAR_ID)
+    } catch {
+      setSelectedAvatar(DEFAULT_AVATAR_ID)
+    }
+  }, [userId])
 
   const [state, formAction, isPending] = useActionState<ProfileActionResult | null, FormData>(
     updateProfile,
@@ -128,7 +133,8 @@ export function EditProfileModal({
         } else {
           localStorage.removeItem(`fci_avatar_image_${userId}`)
         }
-        localStorage.setItem(`fci_avatar_emoji_${userId}`, selectedAvatar)
+        localStorage.setItem(`fci_avatar_icon_${userId}`, selectedAvatar)
+        localStorage.removeItem(`fci_avatar_emoji_${userId}`)
       }
       window.dispatchEvent(new Event("fci_avatar_updated"))
 
@@ -232,25 +238,25 @@ export function EditProfileModal({
               </div>
             </div>
 
-            {/* Emoji Avatar Fallback Selector */}
+            {/* Avatar icon selector */}
             {!uploadedImage && (
               <div className="space-y-2 text-start">
-                <label className="text-xs font-bold text-muted-foreground">
-                  أو اختر رمزاً تعبيرياً بديلاً:
-                </label>
+                <p className="text-xs font-bold text-muted-foreground">اختر أيقونة للصورة الشخصية:</p>
                 <div className="flex items-center gap-2 flex-wrap">
-                  {AVATAR_OPTIONS.map((emoji) => (
+                  {AVATAR_OPTIONS.map(({ id, label, Icon }) => (
                     <button
-                      key={emoji}
+                      key={id}
                       type="button"
-                      onClick={() => setSelectedAvatar(emoji)}
-                      className={`size-10 rounded-xl text-xl flex items-center justify-center transition-all cursor-pointer ${
-                        selectedAvatar === emoji
+                      onClick={() => setSelectedAvatar(id)}
+                      aria-label={label}
+                      aria-pressed={selectedAvatar === id}
+                      className={`size-10 rounded-xl flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                        selectedAvatar === id
                           ? "bg-primary/20 border-2 border-primary scale-110 shadow-xs"
                           : "bg-muted/40 border border-border hover:bg-muted"
                       }`}
                     >
-                      {emoji}
+                      <Icon className="size-5 text-primary" aria-hidden="true" />
                     </button>
                   ))}
                 </div>

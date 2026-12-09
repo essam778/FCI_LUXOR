@@ -4,6 +4,7 @@ import * as React from "react"
 import { Bell, CheckCheck, Clock, Inbox, ExternalLink, AlertTriangle, CheckCircle2, Info, UserCheck } from "lucide-react"
 import Link from "next/link"
 import { createClient } from "@/lib/supabase/client"
+import { isNotificationVisibleToUser } from "@/lib/notificationVisibility"
 
 export interface DbNotification {
   id: string
@@ -47,7 +48,6 @@ export function NotificationBell() {
   const [isLoading, setIsLoading] = React.useState(true)
   const [currentUserId, setCurrentUserId] = React.useState<string | null>(null)
   const [userLevel, setUserLevel] = React.useState<number | null>(null)
-  const [isAdmin, setIsAdmin] = React.useState(false)
   const popoverRef = React.useRef<HTMLDivElement>(null)
 
   // 1. Check user authentication. Strictly only authenticated users can see or fetch notifications.
@@ -62,13 +62,12 @@ export function NotificationBell() {
       if (uId) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const { data: profile } = await (supabase.from("profiles") as any)
-          .select("level, role")
+          .select("level")
           .eq("id", uId)
           .single()
 
         if (profile) {
           setUserLevel(profile.level || 1)
-          setIsAdmin(profile.role === "admin" || profile.role === "editor")
         }
 
         if (typeof window !== "undefined") {
@@ -98,7 +97,6 @@ export function NotificationBell() {
       if (!uId) {
         setNotifications([])
         setUserLevel(null)
-        setIsAdmin(false)
         setIsLoading(false)
       } else {
         checkAuth()
@@ -207,18 +205,11 @@ export function NotificationBell() {
     }
   }, [currentUserId, fetchDbNotifications])
 
-  // Filter notifications visible to this user:
-  // - If admin, sees all
-  // - Otherwise: target_type === 'all' OR target_user_id === currentUserId OR target_level === userLevel
   const visibleNotifications = React.useMemo(() => {
-    return notifications.filter((item) => {
-      if (isAdmin) return true
-      if (!item.target_type || item.target_type === "all") return true
-      if (item.target_type === "user" && item.target_user_id === currentUserId) return true
-      if (item.target_type === "level" && item.target_level === userLevel) return true
-      return false
-    })
-  }, [notifications, isAdmin, currentUserId, userLevel])
+    return notifications.filter((item) =>
+      isNotificationVisibleToUser(item, currentUserId, userLevel)
+    )
+  }, [notifications, currentUserId, userLevel])
 
   // Unread count
   const unreadCount = visibleNotifications.filter((n) => !readIds.has(n.id)).length
@@ -391,7 +382,7 @@ export function NotificationBell() {
                               {item.title}
                             </span>
                             {item.target_type === "user" && (
-                              <span className="text-[9px] font-black px-1.5 py-0.2 rounded-md bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-500/30 flex items-center gap-0.5">
+                              <span className="text-[9px] font-black px-1.5 py-0.2 rounded-md bg-register-blue/15 text-register-blue border border-register-blue/30 flex items-center gap-0.5">
                                 <UserCheck className="size-2.5" />
                                 <span>موجه لك</span>
                               </span>

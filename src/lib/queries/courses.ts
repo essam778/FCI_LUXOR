@@ -1,8 +1,20 @@
 import { cache } from "react"
 import { createClient } from "@/lib/supabase/server"
-import type { Course, QuizQuestion, SubChapterItem } from "@/data/coursesData"
+import type { Course, LectureQuiz, QuizQuestion, SubChapterItem } from "@/data/coursesData"
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function isLectureQuiz(value: unknown): value is LectureQuiz {
+  if (!value || typeof value !== "object") return false
+  return (
+    "id" in value &&
+    typeof value.id === "string" &&
+    "title" in value &&
+    typeof value.title === "string" &&
+    "questions" in value &&
+    Array.isArray(value.questions)
+  )
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function mapDbCourseToCourse(c: any): Course {
@@ -34,6 +46,8 @@ function mapDbCourseToCourse(c: any): Course {
       const roadmapsList: { id: string; title: string; imageUrl: string; description?: string }[] = []
       const linksList: { id: string; title: string; url: string }[] = []
       let quizList: QuizQuestion[] = []
+      let quizGroupsList: LectureQuiz[] = []
+      let hasQuizGroups = false
       let subChaptersList: SubChapterItem[] = []
 
       let videoUrl: string | undefined
@@ -49,6 +63,10 @@ function mapDbCourseToCourse(c: any): Course {
               quizList = parsed
             } else if (parsed && typeof parsed === "object") {
               if (Array.isArray(parsed.quiz)) quizList = parsed.quiz
+              if (Array.isArray(parsed.quizzes)) {
+                hasQuizGroups = true
+                quizGroupsList = parsed.quizzes.filter(isLectureQuiz)
+              }
               if (Array.isArray(parsed.subChapters)) subChaptersList = parsed.subChapters
             }
           } catch {
@@ -147,7 +165,8 @@ function mapDbCourseToCourse(c: any): Course {
         pdfs: pdfsList,
         roadmaps: roadmapsList,
         links: linksList,
-        quiz: quizList,
+        quizzes: hasQuizGroups ? quizGroupsList : undefined,
+        quiz: hasQuizGroups ? quizGroupsList[0]?.questions || [] : quizList,
         subChapters: subChaptersList,
         topics: customTopics,
       }

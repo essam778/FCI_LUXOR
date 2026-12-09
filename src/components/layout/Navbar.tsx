@@ -186,7 +186,7 @@ export function Navbar({ initialUser = null, initialDisplayName = null }: Navbar
     "طالب"
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-border/70 glass-header">
+    <header className="sticky top-0 z-50 w-full border-b border-border bg-background">
       <div className="w-full max-w-7xl mx-auto flex h-16 items-center justify-between px-3 sm:px-6">
         {/* Right (Start in RTL): Logo & Main Nav */}
         <div className="flex items-center gap-4 sm:gap-6 shrink-0">
