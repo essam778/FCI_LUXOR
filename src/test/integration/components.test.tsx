@@ -119,7 +119,7 @@ describe("UI Components (Integration Tests)", () => {
       render(<CourseStudyView course={mockCourse} isFreeTrial={true} />)
 
       // Lecture row is visible
-      const lectureHeader = screen.getByText(/محاضرة 1/i)
+      const lectureHeader = screen.getByRole("heading", { name: "مقدمة في الدوائر الكهربائية" })
       expect(lectureHeader).toBeInTheDocument()
       expect(screen.getByText(/شرح قانون أوم وقوانين كيرشوف/i)).toBeInTheDocument()
 
@@ -133,6 +133,19 @@ describe("UI Components (Integration Tests)", () => {
       // Expand video section
       await user.click(videoSectionHeader)
       expect(screen.getByText(/فيديو قانون أوم/i)).toBeInTheDocument()
+    })
+
+    it("shows a merged lecture title exactly as entered without adding a generated lecture number", () => {
+      const title = "Lecture 6 & 7 (Networking) : محاضرة 6"
+      const courseWithMergedLecture = {
+        ...mockCourse,
+        lectures: [{ ...mockCourse.lectures[0], number: 6, title }],
+      }
+
+      render(<CourseStudyView course={courseWithMergedLecture} isFreeTrial={true} />)
+
+      expect(screen.getByRole("heading", { level: 3, name: title })).toBeInTheDocument()
+      expect(screen.queryByRole("heading", { level: 3, name: `محاضرة 6: ${title}` })).not.toBeInTheDocument()
     })
   })
 

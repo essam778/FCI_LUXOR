@@ -851,8 +851,6 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
               const embedUrl = activeVidUrl ? getEmbedUrl(activeVidUrl) : null
               const isDirectVideo = activeVidUrl ? isDirectVideoFile(activeVidUrl) : false
 
-              const cleanTitle = lecture.title.replace(/^(ال)?محاضرة\s*\d+[\s:ـ-]*/i, "").trim()
-
               // Doctor notes in topics
               const doctorNotes = lecture.topics
                 ?.filter((t) => t.doctorNote && t.doctorNote.trim().length > 0)
@@ -882,7 +880,7 @@ export function CourseStudyView({ course, isFreeTrial = false }: CourseStudyView
                           {lecture.number || lecIdx + 1}
                         </span>
                         <h3 className="text-sm sm:text-base md:text-lg font-black text-white leading-snug truncate">
-                          محاضرة {lecture.number || lecIdx + 1}: {cleanTitle || lecture.title}
+                          {lecture.title}
                         </h3>
                       </div>
 
