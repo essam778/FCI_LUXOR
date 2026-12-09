@@ -199,8 +199,6 @@ export async function syncFullCourseToDatabase(course: Course): Promise<{ succes
       return { success: false, error: `تعذر تحميل محاضرات المقرر: ${chaptersError.message}` }
     }
 
-    // Build the set of slugs/ids we WILL upsert
-    // Strategy: use lec.id directly when it looks like a DB UUID (not "lec-..." or "custom-...")
     const isDbUuid = (id: string) =>
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
 
@@ -209,27 +207,72 @@ export async function syncFullCourseToDatabase(course: Course): Promise<{ succes
       return `lec-${num}`
     }
 
-    // Build set of "identifiers" for current lectures (DB ids or slugs)
-    const currentChapterIds = new Set(
-      course.lectures.map((lec) => (isDbUuid(lec.id) ? lec.id : null)).filter(Boolean)
+    const existingById = new Map<string, { id: string; slug: string }>(
+      (existingChapters || []).map((chapter: { id: string; slug: string }) => [chapter.id, chapter])
     )
-    const currentSlugs = new Set(course.lectures.map((lec, i) => getSlugForLecture(lec, i)))
+    const existingBySlug = new Map<string, { id: string; slug: string }>(
+      (existingChapters || []).map((chapter: { id: string; slug: string }) => [chapter.slug, chapter])
+    )
+    const desiredSlugs = new Set<string>()
+    const desiredIds = new Set<string>()
+    const chapterOwnersBySlug = new Map<string, string | undefined>()
 
-    // Build a map from existing slug → existing chapter id (for reuse without delete)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const existingSlugToId = new Map<string, string>((existingChapters || []).map((ec: any) => [ec.slug, ec.id]))
+    for (let i = 0; i < course.lectures.length; i++) {
+      const lec = course.lectures[i]
+      const slug = getSlugForLecture(lec, i)
+      if (desiredSlugs.has(slug) || desiredIds.has(lec.id)) {
+        return { success: false, error: "توجد محاضرات مكررة في الترتيب الحالي؛ حدّث الترتيب ثم أعد الحفظ" }
+      }
+      desiredSlugs.add(slug)
+      desiredIds.add(lec.id)
 
-    // 3. Upsert Lectures and ALL attached media (videos, pdfs, roadmaps, quiz)
+      const ownedChapter = isDbUuid(lec.id) ? existingById.get(lec.id) : undefined
+      chapterOwnersBySlug.set(slug, ownedChapter?.id || existingBySlug.get(slug)?.id)
+    }
+
+    // Vacate slugs whose current rows are being reassigned to different lecture IDs.
+    const slugsToVacate = new Set<string>()
+    for (const [slug, nextOwnerId] of chapterOwnersBySlug) {
+      const currentOwner = existingBySlug.get(slug)
+      if (currentOwner && currentOwner.id !== nextOwnerId) {
+        slugsToVacate.add(currentOwner.id)
+      }
+    }
+
+    const occupiedSlugs = new Set([
+      ...(existingChapters || []).map((chapter: { slug: string }) => chapter.slug),
+      ...desiredSlugs,
+    ])
+    for (const chapterId of slugsToVacate) {
+      const chapter = existingById.get(chapterId)
+      if (!chapter) continue
+
+      let temporarySlug = `sync-${chapter.id}`
+      let suffix = 1
+      while (occupiedSlugs.has(temporarySlug)) {
+        temporarySlug = `sync-${chapter.id}-${suffix++}`
+      }
+      occupiedSlugs.add(temporarySlug)
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { error: vacateError } = await (client.from("chapters") as any)
+        .update({ slug: temporarySlug })
+        .eq("id", chapter.id)
+
+      if (vacateError) {
+        return { success: false, error: `تعذر تحديث ترتيب المحاضرات: ${vacateError.message}` }
+      }
+    }
+
+    const persistedChapterIds = new Set<string>()
+
+    // 3. Save Lectures and ALL attached media (videos, pdfs, roadmaps, quiz)
     for (let i = 0; i < course.lectures.length; i++) {
       const lec = course.lectures[i]
       const lecSlug = getSlugForLecture(lec, i)
       const lecNumber = typeof lec.number === "number" && lec.number > 0 ? lec.number : i + 1
 
-      // Build upsert payload
-      // If lec.id is a real DB UUID, upsert by id (most reliable — avoids slug conflicts)
-      // If lec.id is a local id (lec-timestamp), upsert by course_id+slug conflict
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const chapterPayload: any = {
+      const chapterPayload = {
         course_id: dbCourse.id,
         slug: lecSlug,
         position: lecNumber,
@@ -238,25 +281,22 @@ export async function syncFullCourseToDatabase(course: Course): Promise<{ succes
         difficulty: 2,
         status: "published",
       }
-      if (isDbUuid(lec.id)) {
-        // Include the real DB id so Supabase does a targeted UPDATE
-        chapterPayload.id = lec.id
-      } else if (existingSlugToId.has(lecSlug)) {
-        // We know the existing DB id for this slug, pin it
-        chapterPayload.id = existingSlugToId.get(lecSlug)
-      }
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data: dbChapter, error: chErr } = await (client.from("chapters") as any)
-        .upsert(chapterPayload, { onConflict: "course_id,slug" })
-        .select("id")
-        .single()
+      const existingLecture = isDbUuid(lec.id) ? existingById.get(lec.id) : undefined
+      const chapterQuery = existingLecture
+        ? client.from("chapters")
+            .update(chapterPayload)
+            .eq("id", existingLecture.id)
+        : client.from("chapters")
+            .upsert(chapterPayload, { onConflict: "course_id,slug" })
+      const { data: dbChapter, error: chErr } = await chapterQuery.select("id").single()
 
       if (chErr || !dbChapter) {
         const error = chErr?.message || "لم يتم إرجاع المحاضرة المحفوظة من قاعدة البيانات"
-        console.error("[syncFullCourse] Chapter upsert failed:", error)
+        console.error("[syncFullCourse] Chapter save failed:", error)
         return { success: false, error: `فشل حفظ المحاضرة "${lec.title}": ${error}` }
       }
+      persistedChapterIds.add(dbChapter.id)
 
       // Serialize quiz questions and subChapters in mindmap_md for full DB persistence
       const hasQuiz = Array.isArray(lec.quiz) && lec.quiz.length > 0
@@ -479,9 +519,7 @@ export async function syncFullCourseToDatabase(course: Course): Promise<{ succes
 
     // Reconcile deleted lectures only after every current lecture and its contents saved.
     const staleChapterIds = (existingChapters || [])
-      .filter((chapter: { id: string; slug: string }) =>
-        !currentChapterIds.has(chapter.id) && !currentSlugs.has(chapter.slug)
-      )
+      .filter((chapter: { id: string }) => !persistedChapterIds.has(chapter.id))
       .map((chapter: { id: string }) => chapter.id)
 
     if (staleChapterIds.length > 0) {

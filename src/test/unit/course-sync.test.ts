@@ -23,7 +23,7 @@ function makeQuery(
   onMethod?: (method: string, args: unknown[]) => void
 ) {
   const query: Record<string, unknown> = {}
-  for (const method of ["upsert", "insert", "select", "eq", "in", "delete"]) {
+  for (const method of ["upsert", "insert", "select", "eq", "in", "delete", "update"]) {
     query[method] = vi.fn((...args: unknown[]) => {
       log.push(method)
       onMethod?.(method, args)
@@ -92,6 +92,77 @@ describe("syncFullCourseToDatabase", () => {
     })
     expect(operationLogs.some((log) => log.includes("delete"))).toBe(false)
     expect(vi.mocked(revalidatePath)).not.toHaveBeenCalled()
+  })
+
+  it("preserves chapter IDs when deleting a lecture shifts the remaining chapter slugs", async () => {
+    const staleChapterId = "11111111-1111-4111-8111-111111111111"
+    const keptChapterId = "22222222-2222-4222-8222-222222222222"
+    const chapterCalls: Array<{ method: string; args: unknown[] }> = []
+    const responses: Record<string, Array<{ data: unknown; error: { message: string } | null }>> = {
+      courses: [{ data: { id: "database-course-id" }, error: null }],
+      chapters: [
+        {
+          data: [
+            { id: staleChapterId, slug: "lec-1" },
+            { id: keptChapterId, slug: "lec-2" },
+          ],
+          error: null,
+        },
+        { data: null, error: null },
+        { data: { id: keptChapterId }, error: null },
+        { data: null, error: null },
+      ],
+      topics: [
+        { data: { id: "database-topic-id" }, error: null },
+        { data: [], error: null },
+      ],
+      resources: [
+        { data: [], error: null },
+        { data: null, error: null },
+      ],
+    }
+    const supabase = {
+      from: vi.fn((table: string) => {
+        const log: string[] = []
+        const result = responses[table]?.shift() || { data: null, error: null }
+        return makeQuery(result, log, (method, args) => {
+          if (table === "chapters") chapterCalls.push({ method, args })
+        })
+      }),
+    }
+    vi.mocked(assertAdminCaller).mockResolvedValue({
+      supabase,
+      client: supabase,
+      adminClient: null,
+      user: null,
+      role: "admin",
+    } as unknown as Awaited<ReturnType<typeof assertAdminCaller>>)
+
+    const result = await syncFullCourseToDatabase({
+      id: "database-course-id",
+      slug: "computer-science",
+      code: "CS101",
+      title: "Computer Science",
+      level: 1,
+      semester: 1,
+      lectures: [
+        {
+          id: keptChapterId,
+          number: 1,
+          title: "Lecture 2",
+          summary: "Overview",
+        },
+      ],
+    } as Course)
+
+    expect(result).toEqual({ success: true })
+    expect(chapterCalls).toContainEqual({ method: "update", args: [{ slug: `sync-${staleChapterId}` }] })
+    expect(chapterCalls).toContainEqual({ method: "eq", args: ["id", staleChapterId] })
+    expect(chapterCalls).toContainEqual({ method: "eq", args: ["id", keptChapterId] })
+    expect(chapterCalls).not.toContainEqual(
+      expect.objectContaining({ method: "upsert" })
+    )
+    expect(chapterCalls).toContainEqual({ method: "in", args: ["id", [staleChapterId]] })
   })
 
   it("persists attached external links as link resources", async () => {

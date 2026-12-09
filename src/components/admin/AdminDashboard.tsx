@@ -130,22 +130,22 @@ export function AdminDashboard({
   }
 
   // Keep old browser-only entries visible until an admin reattaches them to a lecture.
-  const [legacyResources, setLegacyResources] = React.useState<AttachedResource[]>(() => {
-    if (typeof window !== "undefined") {
-      const stored = localStorage.getItem("fci_attached_resources")
-      if (stored) {
-        try {
-          const parsed = JSON.parse(stored)
-          return Array.isArray(parsed)
-            ? parsed.map((resource) => ({ ...resource, localOnly: true }))
-            : []
-        } catch {
-          return []
-        }
-      }
+  const [legacyResources, setLegacyResources] = React.useState<AttachedResource[]>([])
+  React.useEffect(() => {
+    try {
+      const stored = window.localStorage.getItem("fci_attached_resources")
+      if (!stored) return
+
+      const parsed = JSON.parse(stored)
+      setLegacyResources(
+        Array.isArray(parsed)
+          ? parsed.map((resource) => ({ ...resource, localOnly: true }))
+          : []
+      )
+    } catch (error) {
+      console.error("[AdminDashboard] Failed to load legacy resources:", error)
     }
-    return []
-  })
+  }, [])
   const resourcesList = React.useMemo<AttachedResource[]>(() => {
     const savedResources = coursesList.flatMap((course) =>
       course.lectures.flatMap((lecture) => {
