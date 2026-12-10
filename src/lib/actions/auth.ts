@@ -6,11 +6,6 @@ import { cookies, headers } from "next/headers"
 import { createClient, createAdminClient } from "@/lib/supabase/server"
 import { loginSchema, signupSchema, resetPasswordSchema, updatePasswordSchema } from "@/lib/validators/auth"
 import { sanitizeRedirectPath } from "@/lib/security"
-import {
-  addDeviceToken,
-  removeDeviceToken,
-  MAX_ACTIVE_DEVICES,
-} from "@/lib/auth/deviceSession"
 
 export type AuthActionResult = {
   success?: boolean
@@ -60,50 +55,51 @@ export async function login(
     return { error: error.message === "Invalid login credentials" ? "البريد الإلكتروني أو كلمة المرور غير صحيحة" : error.message }
   }
 
-  // 2-Device Policy: Register a unique device session token (up to 2 devices)
-  if (authData?.user) {
-    const sessionToken = crypto.randomUUID()
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const client: any = createAdminClient() || supabase
-
-    try {
-      const { data: profile } = await client
-        .from("profiles")
-        .select("active_session_token")
-        .eq("id", authData.user.id)
-        .maybeSingle()
-
-      const updatedTokens = addDeviceToken(
-        profile?.active_session_token,
-        sessionToken,
-        MAX_ACTIVE_DEVICES
-      )
-
-      await client
-        .from("profiles")
-        .update({
-          email: authData.user.email,
-          active_session_token: updatedTokens,
-          last_active_at: new Date().toISOString(),
-        })
-        .eq("id", authData.user.id)
-    } catch (e) {
-      console.warn("[login] Error setting active_session_token:", e)
-    }
-
-    try {
-      const cookieStore = await cookies()
-      cookieStore.set("fci_device_session", sessionToken, {
-        path: "/",
-        httpOnly: true,
-        sameSite: "lax",
-        secure: process.env.NODE_ENV === "production",
-        maxAge: 60 * 60 * 24 * 30, // 30 days
-      })
-    } catch {
-      // ignore if called in environment without cookie set support
-    }
+  if (!authData.user) {
+    return { error: "تعذر إنشاء جلسة الدخول. حاول مرة أخرى." }
   }
+
+  const sessionToken = crypto.randomUUID()
+  const client = createAdminClient() ?? supabase
+  let sessionRegistrationFailed = false
+
+  try {
+    const { data, error: profileError } = await client
+      .from("profiles")
+      .update({
+        email: authData.user.email,
+        active_session_token: sessionToken,
+        last_active_at: new Date().toISOString(),
+      })
+      .eq("id", authData.user.id)
+      .select("id")
+      .maybeSingle()
+
+    if (profileError || !data) {
+      console.error("[login] Failed to register active device session:", profileError)
+      sessionRegistrationFailed = true
+    }
+  } catch (error) {
+    console.error("[login] Failed to register active device session:", error)
+    sessionRegistrationFailed = true
+  }
+
+  if (sessionRegistrationFailed) {
+    const { error: signOutError } = await supabase.auth.signOut({ scope: "local" })
+    if (signOutError) console.error("[login] Failed to clear auth session:", signOutError)
+    const cookieStore = await cookies()
+    cookieStore.delete("fci_device_session")
+    return { error: "تعذر تأمين جلسة الدخول. حاول مرة أخرى بعد قليل." }
+  }
+
+  const cookieStore = await cookies()
+  cookieStore.set("fci_device_session", sessionToken, {
+    path: "/",
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    maxAge: 60 * 60 * 24 * 30,
+  })
 
   const redirectTo = sanitizeRedirectPath(formData.get("redirectTo"))
   revalidatePath("/", "layout")
@@ -188,10 +184,11 @@ export async function signup(
 
   if (hasSession && activeUser) {
     const sessionToken = crypto.randomUUID()
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const client: any = createAdminClient() || supabase
+    const client = createAdminClient() ?? supabase
+    let sessionRegistrationFailed = false
+
     try {
-      await client
+      const { data: profile, error: profileError } = await client
         .from("profiles")
         .update({
           email: parsed.data.email,
@@ -199,22 +196,32 @@ export async function signup(
           last_active_at: new Date().toISOString(),
         })
         .eq("id", activeUser.id)
+        .select("id")
+        .maybeSingle()
+
+      if (profileError || !profile) {
+        console.error("[signup] Failed to register active device session:", profileError)
+        sessionRegistrationFailed = true
+      }
     } catch (e) {
-      console.warn("[signup] Error setting initial active_session_token:", e)
+      console.error("[signup] Failed to register active device session:", e)
+      sessionRegistrationFailed = true
     }
 
-    try {
-      const cookieStore = await cookies()
-      cookieStore.set("fci_device_session", sessionToken, {
-        path: "/",
-        httpOnly: true,
-        sameSite: "lax",
-        secure: process.env.NODE_ENV === "production",
-        maxAge: 60 * 60 * 24 * 30, // 30 days
-      })
-    } catch {
-      // ignore
+    if (sessionRegistrationFailed) {
+      const { error: signOutError } = await supabase.auth.signOut({ scope: "local" })
+      if (signOutError) console.error("[signup] Failed to clear auth session:", signOutError)
+      return { error: "تعذر تأمين جلسة الحساب. يمكنك تسجيل الدخول بعد قليل." }
     }
+
+    const cookieStore = await cookies()
+    cookieStore.set("fci_device_session", sessionToken, {
+      path: "/",
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      maxAge: 60 * 60 * 24 * 30,
+    })
 
     revalidatePath("/", "layout")
     redirect("/dashboard")
@@ -289,55 +296,28 @@ export async function updatePassword(
 
 export async function logout() {
   const supabase = await createClient()
-  try {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  const cookieStore = await cookies()
+  const clientToken = cookieStore.get("fci_device_session")?.value
 
-    const cookieStore = await cookies()
-    const clientToken = cookieStore.get("fci_device_session")?.value
+  if (user && clientToken) {
+    const client = createAdminClient() ?? supabase
+    const { error } = await client
+      .from("profiles")
+      .update({ active_session_token: null })
+      .eq("id", user.id)
+      .eq("active_session_token", clientToken)
 
-    if (user && clientToken) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const client: any = createAdminClient() || supabase
-      try {
-        const { data: profile } = await client
-          .from("profiles")
-          .select("active_session_token")
-          .eq("id", user.id)
-          .maybeSingle()
-
-        if (profile?.active_session_token) {
-          const remainingTokens = removeDeviceToken(profile.active_session_token, clientToken)
-          await client
-            .from("profiles")
-            .update({
-              active_session_token: remainingTokens,
-            })
-            .eq("id", user.id)
-        }
-      } catch (err) {
-        console.warn("[logout] Error updating active_session_token on sign out:", err)
-      }
+    if (error) {
+      console.error("[logout] Failed to clear active device session:", error)
     }
+  }
 
-    cookieStore.delete("fci_device_session")
-    // Explicitly delete all Supabase auth cookies
-    const allCookies = cookieStore.getAll()
-    allCookies.forEach((c) => {
-      if (c.name.startsWith("sb-") || c.name.includes("auth-token")) {
-        cookieStore.delete(c.name)
-      }
-    })
-  } catch {
-    // ignore
-  }
-  try {
-    // Local scope signout so the user's second active device is not logged out
-    await supabase.auth.signOut({ scope: "local" })
-  } catch {
-    // ignore
-  }
+  cookieStore.delete("fci_device_session")
+  const { error: signOutError } = await supabase.auth.signOut({ scope: "local" })
+  if (signOutError) console.error("[logout] Failed to clear auth session:", signOutError)
+
   revalidatePath("/", "layout")
-  redirect("/login")
 }

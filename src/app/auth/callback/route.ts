@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { createServerClient, type CookieOptions } from "@supabase/ssr"
+import type { SupabaseClient } from "@supabase/supabase-js"
 import { createAdminClient } from "@/lib/supabase/server"
-import { addDeviceToken, MAX_ACTIVE_DEVICES } from "@/lib/auth/deviceSession"
 import type { Database } from "@/types/database"
 import type { EmailOtpType } from "@supabase/supabase-js"
 
@@ -67,7 +67,7 @@ export async function GET(request: NextRequest) {
         cookiesToSet.forEach((c) => cookiesToApply.push(c))
       },
     },
-  })
+  }) as unknown as SupabaseClient<Database>
 
   let authUser = null
   let authError = null
@@ -97,7 +97,7 @@ export async function GET(request: NextRequest) {
 
   const user = authUser
 
-  // Multi-device session token handling (up to 2 devices: e.g. Mobile + Laptop/Tablet)
+  // Each successful authentication replaces the account's previous device session.
   const deviceToken = crypto.randomUUID()
 
   const displayName =
@@ -107,44 +107,63 @@ export async function GET(request: NextRequest) {
     user.email?.split("@")[0] ||
     "طالب"
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const client: any = createAdminClient() || supabase
+  const client = createAdminClient() ?? supabase
 
   // Check if existing profile
-  const { data: existingProfile } = await client
+  const { data: existingProfile, error: profileLookupError } = await client
     .from("profiles")
     .select("id, role, subscription_status, active_session_token, display_name")
     .eq("id", user.id)
     .maybeSingle()
 
-  const updatedTokens = addDeviceToken(
-    existingProfile?.active_session_token,
-    deviceToken,
-    MAX_ACTIVE_DEVICES
-  )
+  if (profileLookupError) {
+    console.error("[AuthCallback] Failed to load user profile:", profileLookupError)
+    return NextResponse.redirect(
+      `${baseUrl}/login?error=auth_callback_failed&message=${encodeURIComponent("تعذر تفعيل جلسة آمنة. حاول تسجيل الدخول مرة أخرى.")}`
+    )
+  }
 
+  let profileWriteError: { message: string } | null = null
   if (existingProfile) {
-    // Update active_session_token with 2-device retention without overwriting role or subscription
-    await client
+    const { data: updatedProfile, error } = await client
       .from("profiles")
       .update({
-        active_session_token: updatedTokens,
+        active_session_token: deviceToken,
         email: user.email,
         display_name: existingProfile.display_name || displayName,
         last_active_at: new Date().toISOString(),
       })
       .eq("id", user.id)
+      .select("id")
+      .maybeSingle()
+    if (error || !updatedProfile) {
+      profileWriteError = error ?? new Error("Profile disappeared while registering the session")
+    }
   } else {
     // Insert fresh profile for new OAuth user
-    await client.from("profiles").insert({
-      id: user.id,
-      email: user.email,
-      display_name: displayName,
-      role: "student",
-      subscription_status: "unpaid",
-      active_session_token: updatedTokens,
-      last_active_at: new Date().toISOString(),
-    })
+    const { data: insertedProfile, error } = await client
+      .from("profiles")
+      .insert({
+        id: user.id,
+        email: user.email,
+        display_name: displayName,
+        role: "student",
+        subscription_status: "unpaid",
+        active_session_token: deviceToken,
+        last_active_at: new Date().toISOString(),
+      })
+      .select("id")
+      .maybeSingle()
+    if (error || !insertedProfile) {
+      profileWriteError = error ?? new Error("Profile was not created while registering the session")
+    }
+  }
+
+  if (profileWriteError) {
+    console.error("[AuthCallback] Failed to register active device session:", profileWriteError)
+    return NextResponse.redirect(
+      `${baseUrl}/login?error=auth_callback_failed&message=${encodeURIComponent("تعذر تفعيل جلسة آمنة. حاول تسجيل الدخول مرة أخرى.")}`
+    )
   }
 
   const response = NextResponse.redirect(`${baseUrl}${next}`)

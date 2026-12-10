@@ -164,18 +164,12 @@ export function Navbar({ initialUser = null, initialDisplayName = null }: Navbar
     setIsAdmin(false)
     setAvatarUrl(null)
     try {
-      const supabase = createClient()
-      await supabase.auth.signOut()
-    } catch {
-      // ignore
-    }
-    try {
       await logout()
-    } catch {
-      // ignore
+      window.location.assign("/login")
+    } catch (error) {
+      console.error("[Navbar] Server logout failed:", error)
+      window.location.assign("/login")
     }
-    // Hard refresh navigation to fully wipe client memory, Next.js router cache, and reset layout
-    window.location.href = "/login"
   }
 
   const effectiveDisplayName =

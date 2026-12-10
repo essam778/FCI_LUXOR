@@ -21,6 +21,9 @@ export type Database = {
           display_name: string | null
           email?: string | null
           status?: string | null
+          subscription_status?: string | null
+          active_session_token?: string | null
+          last_active_at?: string | null
           university: string | null
           level: number | null
           role: UserRole
@@ -32,6 +35,9 @@ export type Database = {
           display_name?: string | null
           email?: string | null
           status?: string | null
+          subscription_status?: string | null
+          active_session_token?: string | null
+          last_active_at?: string | null
           university?: string | null
           level?: number | null
           role?: UserRole
@@ -43,6 +49,9 @@ export type Database = {
           display_name?: string | null
           email?: string | null
           status?: string | null
+          subscription_status?: string | null
+          active_session_token?: string | null
+          last_active_at?: string | null
           university?: string | null
           level?: number | null
           role?: UserRole

@@ -84,7 +84,7 @@ function LoginForm() {
         <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-500">
           <AlertCircle className="size-4 shrink-0 mt-0.5" />
           <p className="text-xs font-semibold leading-relaxed">
-            تم تسجيل الدخول بحسابك من أجهزة جديدة وتجاوز الحد المسموح (جهازين: هاتف ولابتوب/تابلت). تم تسجيل خروج هذا الجهاز تلقائياً لحماية حسابك.
+            تم تسجيل الدخول بحسابك من جهاز آخر، لذلك تم تسجيل خروج هذا الجهاز تلقائياً لحماية حسابك. يمكنك استخدام حسابك على جهاز واحد فقط في كل مرة.
           </p>
         </div>
       )}
